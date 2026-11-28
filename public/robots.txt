@@ -1,5 +1,7 @@
 User-agent: *
 Allow: /
 Disallow: /api/
+Disallow: /stock/
+Disallow: /boma-stock/
 
 Sitemap: https://stopher-malik.co.za/sitemap.xml

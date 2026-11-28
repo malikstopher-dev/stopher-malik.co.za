@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
 import styles from "./boma-stock.module.css";
 
-const dashboardUrl =
-  "https://script.google.com/macros/s/AKfycbzdS5B2Hni5m3JI7prc5KG1SqJUE0Vh13eY7JGkRk_-gDDcIiBuESrn4HWrhc8-cto_oA/exec";
+const dashboardUrl = "/stock/";
 
 export const metadata: Metadata = {
   title: "The Boma Cafe Sandton",
@@ -36,14 +35,12 @@ export default function BomaStockPage() {
           The Boma Cafe <span>Sandton</span>
         </h1>
         <p className={styles.lede}>
-          Private stock dashboard &ndash; sign in with your Google account
+          Private stock dashboard &ndash; password needed
         </p>
 
         <a
           className={`btn btn--accent btn--lg ${styles.action}`}
           href={dashboardUrl}
-          target="_blank"
-          rel="noopener noreferrer"
         >
           Open stock dashboard
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
