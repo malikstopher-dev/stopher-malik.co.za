@@ -51,8 +51,8 @@ function grouped(list) {
   }
   return g;
 }
-async function save(id, day, status, time, note) {
-  const {data, error} = await db.rpc("set_attendance", {p_staff: id, p_day: day, p_status: status || "", p_time: time || "", p_note: note || ""});
+async function save(id, day, status, time, note, out) {
+  const {data, error} = await db.rpc("set_attendance", {p_staff: id, p_day: day, p_status: status || "", p_time: time || "", p_note: note || "", p_time_out: out || ""});
   if (error) throw new Error(error.message);
   if (!status) S.marks.delete(key(id, day)); else S.marks.set(key(id, day), data);
 }
@@ -78,6 +78,8 @@ function autoRefresh(fn) {
 }
 document.addEventListener("visibilitychange", () => { if (!document.hidden && db && S.me) route(); });
 
+const hm = (t) => (t || "").slice(0, 5);
+const inOut = (m) => hm(m.time_in) + (m.time_out ? "–" + hm(m.time_out) : "");
 const chip = (code, label, n) => `<div class="chip ${code ? "c-" + code : ""}"><b>${n}</b><span>${esc(label)}</span></div>`;
 
 // ---- TODAY (one day, one tap per person)
@@ -132,7 +134,8 @@ function personRow(p) {
     <div class="nm"><b>${esc(p.name)}</b><small>${esc(p.position || "")}${p.active ? "" : " · left"}</small></div>
     <div class="codes">${CODES.map(([c, w]) => `<button class="code ${m.status === c ? "c-" + c : ""}" data-c="${c}" aria-pressed="${m.status === c}" title="${w}" ${dis}>${w}</button>`).join("")}</div>
     <div class="extra" ${m.status || m.note ? "" : "hidden"}>
-      <label>Time in <input type="time" class="tm" value="${esc((m.time_in || "").slice(0, 5))}" ${dis}></label>
+      <label>Time in <input type="time" class="tm" value="${esc(hm(m.time_in))}" ${dis}></label>
+      <label>Time out <input type="time" class="tout" value="${esc(hm(m.time_out))}" ${dis}></label>
       <input class="note" placeholder="Note (e.g. sick note, swapped shift)" value="${esc(m.note || "")}" ${dis}>
       <span class="st"></span>
     </div></div>`;
@@ -148,17 +151,18 @@ function wirePerson(row) {
     extra.hidden = !code; status("Saving…");
     let time = $(".tm", row).value;
     if (code === "L" && !time) { const n = new Date(Date.now() + 2 * 3600e3); if (S.day === todaySA()) { time = n.toISOString().slice(11, 16); $(".tm", row).value = time; } }
-    try { await save(id, S.day, code, code ? time : "", code ? $(".note", row).value : ""); status(code ? "Saved ✓" : "Cleared ✓"); updateChips(); }
+    try { await save(id, S.day, code, code ? time : "", code ? $(".note", row).value : "", code ? $(".tout", row).value : ""); status(code ? "Saved ✓" : "Cleared ✓"); updateChips(); }
     catch (e) { status("Not saved: " + e.message, true); }
   });
   const saveExtra = async () => {
     const code = cur().status;
     if (!code) return status("Tap a status first", true);
     status("Saving…");
-    try { await save(id, S.day, code, $(".tm", row).value, $(".note", row).value); status("Saved ✓"); }
+    try { await save(id, S.day, code, $(".tm", row).value, $(".note", row).value, $(".tout", row).value); status("Saved ✓"); }
     catch (e) { status("Not saved: " + e.message, true); }
   };
   $(".tm", row).onchange = saveExtra;
+  $(".tout", row).onchange = saveExtra;
   $(".note", row).onchange = saveExtra;
 }
 function updateChips() {
@@ -202,7 +206,7 @@ function drawGrid() {
     <p class="msg">${CODES.map(([c, w]) => `<span class="pill c-${c}">${c} = ${w}</span>`).join(" ")}${S.admin ? " · tap a square to change it" : ""}</p>
     <div class="scroll"><table class="grid">
       <thead><tr><th class="nm">Name</th>${days.map((d) => `<th class="${d === today ? "today" : ""}">${DAYS[dow(d)].slice(0, S.view === "week" ? 3 : 2)}<br>${+d.slice(8)}</th>`).join("")}<th>In</th><th>Late</th><th>Abs</th><th>Sick</th><th>Leave</th><th>Off</th></tr></thead>
-      <tbody>${[...grouped(people)].map(([sec, list]) => `<tr class="sec"><td class="nm">${esc(sec)}</td><td colspan="${ncol - 1}"></td></tr>` + list.map((p) => `<tr class="${p.active ? "" : "left"}"><td class="nm">${esc(p.name)}</td>${days.map((d) => { const m = S.marks.get(key(p.id, d)); return `<td class="cell ${m ? "c-" + m.status : ""} ${S.admin ? "edit" : ""}" data-id="${p.id}" data-d="${d}" title="${esc(m ? WORD[m.status] + (m.time_in ? " " + m.time_in.slice(0, 5) : "") + (m.note ? " · " + m.note : "") : "")}">${m ? m.status : ""}</td>`; }).join("")}${tot([p.id])}</tr>`).join("")).join("")}
+      <tbody>${[...grouped(people)].map(([sec, list]) => `<tr class="sec"><td class="nm">${esc(sec)}</td><td colspan="${ncol - 1}"></td></tr>` + list.map((p) => `<tr class="${p.active ? "" : "left"}"><td class="nm">${esc(p.name)}</td>${days.map((d) => { const m = S.marks.get(key(p.id, d)); return `<td class="cell ${m ? "c-" + m.status : ""} ${S.admin ? "edit" : ""}" data-id="${p.id}" data-d="${d}" title="${esc(m ? WORD[m.status] + (m.time_in ? " " + inOut(m) : "") + (m.note ? " · " + m.note : "") : "")}">${m ? m.status : ""}</td>`; }).join("")}${tot([p.id])}</tr>`).join("")).join("")}
         <tr class="sec"><td class="nm">Came in</td>${days.map((d) => `<td>${counts(people.map((p) => p.id), [d]).in}</td>`).join("")}<td colspan="6"></td></tr>
       </tbody></table></div>`);
   $("#view").onchange = (e) => { S.view = e.target.value; pageGrid(); };
@@ -218,14 +222,14 @@ function popCell(td) {
   const pop = document.createElement("div"); pop.className = "pop";
   pop.innerHTML = `<div class="t"><b>${esc(p.name)}</b> · ${esc(longDay(d))}</div>
     <div class="codes">${CODES.map(([c, w]) => `<button class="code c-${c}" data-c="${c}" aria-pressed="${m.status === c}">${w}</button>`).join("")}<button class="code" data-c="">Clear</button></div>
-    <p class="msg" style="margin:8px 0 0"><button class="link" id="open">Time in / note</button> · <button class="link" id="close">Close</button></p>`;
+    <p class="msg" style="margin:8px 0 0"><button class="link" id="open">Times / note</button> · <button class="link" id="close">Close</button></p>`;
   document.body.append(pop);
   const r = td.getBoundingClientRect();
   pop.style.top = (window.scrollY + r.bottom + 4) + "px";
   pop.style.left = Math.max(8, Math.min(window.scrollX + r.left - 100, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + "px";
   pop.querySelectorAll(".code").forEach((b) => b.onclick = async () => {
     pop.querySelectorAll(".code").forEach((x) => x.disabled = true);
-    try { await save(id, d, b.dataset.c, b.dataset.c ? m.time_in : "", b.dataset.c ? m.note : ""); pop.remove(); drawGrid(); }
+    try { await save(id, d, b.dataset.c, b.dataset.c ? m.time_in : "", b.dataset.c ? m.note : "", b.dataset.c ? m.time_out : ""); pop.remove(); drawGrid(); }
     catch (e) { pop.querySelector(".t").insertAdjacentHTML("beforeend", `<div class="err">Not saved: ${esc(e.message)}</div>`); pop.querySelectorAll(".code").forEach((x) => x.disabled = false); }
   });
   $("#close", pop).onclick = () => pop.remove();
@@ -242,7 +246,7 @@ async function pageSummary() {
   const t = todaySA(), m0 = monday(t), lm = monthStart(addDays(monthStart(t), -1));
   const quick = [["This week", m0, addDays(m0, 6)], ["Last week", addDays(m0, -7), addDays(m0, -1)], ["This month", monthStart(t), monthEnd(t)], ["Last month", lm, monthEnd(lm)]];
   const notes = [];
-  for (const d of days) for (const p of people) { const m = S.marks.get(key(p.id, d)); if (m && (m.time_in || m.note || m.status === "L" || m.status === "A" || m.status === "S")) notes.push({d, p, m}); }
+  for (const d of days) for (const p of people) { const m = S.marks.get(key(p.id, d)); if (m && (m.time_in || m.time_out || m.note || m.status === "L" || m.status === "A" || m.status === "S")) notes.push({d, p, m}); }
   show(`
     <div class="bar">
       <label><span class="lbl">From</span><input type="date" id="a" value="${a}"></label>
@@ -258,7 +262,7 @@ async function pageSummary() {
         return `<tr class="${p.active ? "" : "left"}"><td class="b">${esc(p.name)}</td><td><small>${esc(p.section)}</small></td><td class="n b">${c.in}</td><td class="n">${c.L || ""}</td><td class="n">${c.A ? `<b style="color:var(--out)">${c.A}</b>` : ""}</td><td class="n">${c.S || ""}</td><td class="n">${c.LV || ""}</td><td class="n">${c.O || ""}</td><td class="n"><small>${nm || ""}</small></td></tr>`; }).join("")).join("")}</tbody>
     </table></div>
     <h3>Late, absent, sick and notes <small>(${notes.length})</small></h3>
-    ${notes.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>Name</th><th>Section</th><th>Status</th><th>Time in</th><th>Note</th></tr></thead><tbody>${notes.map(({d, p, m}) => `<tr><td>${esc(DAYS[dow(d)])} ${esc(nice(d))}</td><td class="b">${esc(p.name)}</td><td><small>${esc(p.section)}</small></td><td><span class="pill c-${m.status}">${WORD[m.status]}</span></td><td>${esc((m.time_in || "").slice(0, 5))}</td><td>${esc(m.note || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="msg">None.</p>`}`);
+    ${notes.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>Name</th><th>Section</th><th>Status</th><th>Time in</th><th>Time out</th><th>Note</th></tr></thead><tbody>${notes.map(({d, p, m}) => `<tr><td>${esc(DAYS[dow(d)])} ${esc(nice(d))}</td><td class="b">${esc(p.name)}</td><td><small>${esc(p.section)}</small></td><td><span class="pill c-${m.status}">${WORD[m.status]}</span></td><td>${esc(hm(m.time_in))}</td><td>${esc(hm(m.time_out))}</td><td>${esc(m.note || "")}</td></tr>`).join("")}</tbody></table></div>` : `<p class="msg">None.</p>`}`);
   const go = (x, y) => { if (!x || !y) return; if (y < x) [x, y] = [y, x]; S.sumFrom = x; S.sumTo = y; pageSummary(); };
   $("#a").onchange = () => go($("#a").value, $("#b").value);
   $("#b").onchange = () => go($("#a").value, $("#b").value);
@@ -330,9 +334,9 @@ async function excel(a, b, msgSel) {
       cols: [{h: "Name", w: 16}, {h: "Section", w: 13}, {h: "Position", w: 14}, {h: "Came in", t: "n"}, {h: "Late", t: "n"}, {h: "Absent", t: "n"}, {h: "Sick", t: "n"}, {h: "Leave", t: "n"}, {h: "Off", t: "n"}, {h: "Not marked", t: "n", w: 11}],
       rows: people.map((p) => { const c = counts([p.id], days); return [p.name + (p.active ? "" : " (left)"), p.section, p.position || "", c.in, c.L, c.A, c.S, c.LV, c.O, counts([p.id], upto).none]; })};
     const notes = {name: "Late & notes", title: "Late, Absent, Sick and Notes", sub: `The Boma Cafe Sandton · ${period}`,
-      cols: [{h: "Date", t: "d", w: 12}, {h: "Day", w: 6}, {h: "Name", w: 16}, {h: "Section", w: 13}, {h: "Status", w: 9}, {h: "Time in", w: 8}, {h: "Note", w: 50}], rows: []};
+      cols: [{h: "Date", t: "d", w: 12}, {h: "Day", w: 6}, {h: "Name", w: 16}, {h: "Section", w: 13}, {h: "Status", w: 9}, {h: "Time in", w: 8}, {h: "Time out", w: 9}, {h: "Note", w: 50}], rows: []};
     for (const d of days) for (const p of people) { const m = S.marks.get(key(p.id, d));
-      if (m && (m.time_in || m.note || ["L", "A", "S"].includes(m.status))) notes.rows.push([d, DAYS[dow(d)], p.name, p.section, {v: WORD[m.status], s: "c" + m.status}, (m.time_in || "").slice(0, 5), m.note || ""]); }
+      if (m && (m.time_in || m.time_out || m.note || ["L", "A", "S"].includes(m.status))) notes.rows.push([d, DAYS[dow(d)], p.name, p.section, {v: WORD[m.status], s: "c" + m.status}, hm(m.time_in), hm(m.time_out), m.note || ""]); }
     const blob = XL.book([reg, sum, notes]);
     const fn = `Boma_Staff_Register_${a}_to_${b}.xlsx`;
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = fn;
