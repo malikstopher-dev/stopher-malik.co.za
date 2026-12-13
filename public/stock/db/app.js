@@ -422,7 +422,7 @@ async function start() {
   }
   document.querySelector("nav.menu").hidden = false;
   $("#who").innerHTML = `${esc(S.name)} · ${S.admin ? "can book" : "view only"} · <button class="link" id="out">Sign out</button>`;
-  $("#out").onclick = async () => { await db.auth.signOut(); loginScreen(); };
+  $("#out").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
   window.onhashchange = route; route();
 }
 window.addEventListener("DOMContentLoaded", () => {
