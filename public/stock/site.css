@@ -1,0 +1,25 @@
+/* The Boma Cafe - one site bar shared by Live stock, Stock database and Staff register.
+   Prepared by Christopher. */
+.sitebar, .sitebar * { box-sizing: border-box; }
+.sitebar { background: #111111; color: #ffffff; border-bottom: 4px solid #e2581b; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif; }
+.sitebar .in { max-width: 1180px; margin: 0 auto; padding: 0 max(16px, env(safe-area-inset-left, 0px)); display: flex; align-items: center; gap: 6px 18px; flex-wrap: wrap; }
+.sitebar .brand { display: flex; align-items: center; gap: 10px; color: #ffffff; text-decoration: none; padding: 8px 0; font-family: "Archivo", "Arial Narrow", Arial, sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; font-size: .9rem; white-space: nowrap; }
+.sitebar .brand img { width: 34px; height: 34px; object-fit: contain; background: #ffffff; border-radius: 50%; padding: 2px; box-sizing: border-box; }
+.sitebar nav { display: flex; flex: 1 1 auto; overflow-x: auto; scrollbar-width: none; }
+.sitebar nav::-webkit-scrollbar { display: none; }
+.sitebar nav a { color: #ffffff; text-decoration: none; font-family: "Archivo", "Arial Narrow", Arial, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: .84rem; padding: 14px 14px 12px; white-space: nowrap; border-bottom: 4px solid transparent; margin-bottom: -4px; }
+.sitebar nav a:hover { background: #2a2a2a; }
+.sitebar nav a[aria-current="page"] { background: #e2581b; border-bottom-color: #e2581b; }
+.sitebar nav a:focus-visible, .sitebar .brand:focus-visible, .sitebar button:focus-visible { outline: 3px solid #e2581b; outline-offset: 2px; }
+.sitebar #who, .sitebar .who { font-size: .84rem; color: #d9d4cf; padding: 8px 0; white-space: nowrap; }
+.sitebar .who:empty { display: none; }
+.sitebar .who button { font: inherit; color: #ffffff; background: none; border: 1px solid #ffffff; border-radius: 4px; padding: 3px 10px; margin-left: 6px; cursor: pointer; text-decoration: none; }
+.sitebar .who button:hover { background: #2a2a2a; }
+.site-foot { max-width: 1180px; margin: 40px auto 0; padding: 0 max(16px, env(safe-area-inset-left, 0px)) 24px; font-size: .72rem; color: #5b5550; text-align: right; }
+@media (max-width: 640px) {
+  .sitebar .brand span { display: none; }
+  .sitebar nav { order: 3; flex-basis: 100%; margin: 0 -9px; }
+  .sitebar nav a { font-size: .74rem; letter-spacing: .02em; padding: 12px 9px 10px; }
+  .sitebar .who { margin-left: auto; }
+}
+@media print { .sitebar { display: none !important; } }
