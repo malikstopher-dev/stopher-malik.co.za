@@ -20,7 +20,7 @@ const WORD = Object.fromEntries(CODES);
 const SECTIONS = ["Main Bar", "Bus Bar", "Bisou", "Kitchen", "Pizza", "Scullery", "Waiters", "Security", "Maintenance", "Braai Box", "Management", "Other"];
 
 const S = {me: null, admin: false, name: "", staff: [], marks: new Map(), day: todaySA(), view: "week", from: monday(todaySA()),
-           sumFrom: monday(todaySA()), sumTo: addDays(monday(todaySA()), 6), section: "", q: ""};
+           sumFrom: monday(todaySA()), sumTo: addDays(monday(todaySA()), 6), section: "", q: "", sq: "", showLeft: false, payFrom: monday(todaySA()), set: null};
 let db = null, timer = null;
 const key = (id, d) => id + "|" + d;
 
@@ -70,7 +70,7 @@ function route() {
   clearInterval(timer); timer = null;
   const page = (location.hash || "#today").slice(1);
   document.querySelectorAll("nav.menu a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + page ? "page" : "false"));
-  ({today: pageToday, grid: pageGrid, summary: pageSummary, staff: pageStaff}[page] || pageToday)().catch((e) => show(`<p class="msg bad">Something went wrong: ${esc(e.message)}</p>`));
+  ({today: pageToday, grid: pageGrid, summary: pageSummary, pay: pagePay, staff: pageStaff}[page] || pageToday)().catch((e) => show(`<p class="msg bad">Something went wrong: ${esc(e.message)}</p>`));
 }
 // keep the screen fresh when someone else marks on another phone
 function autoRefresh(fn) {
@@ -82,98 +82,155 @@ const hm = (t) => (t || "").slice(0, 5);
 const inOut = (m) => hm(m.time_in) + (m.time_out ? "–" + hm(m.time_out) : "");
 const chip = (code, label, n) => `<div class="chip ${code ? "c-" + code : ""}"><b>${n}</b><span>${esc(label)}</span></div>`;
 
+// ---- shared: bottom sheet (phone) / dialog (computer) + toast with Undo
+function sheet(html) {
+  closeSheet();
+  if ($("#toast")) $("#toast").className = "";
+  const bg = document.createElement("div"); bg.className = "sheet-bg";
+  bg.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`;
+  document.body.append(bg); document.body.classList.add("noscroll");
+  bg.addEventListener("click", (e) => { if (e.target === bg) closeSheet(); });
+  const el = $(".sheet", bg);
+  el.querySelectorAll("[data-close]").forEach((b) => b.onclick = closeSheet);
+  requestAnimationFrame(() => bg.classList.add("on"));
+  return el;
+}
+function closeSheet() { document.querySelectorAll(".sheet-bg").forEach((x) => x.remove()); document.body.classList.remove("noscroll"); }
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+let toastT = null;
+function toast(text, undo) {
+  let t = $("#toast");
+  if (!t) { t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status"); document.body.append(t); }
+  t.innerHTML = `<span>${esc(text)}</span>${undo ? `<button class="link" id="undo">Undo</button>` : ""}`;
+  t.className = "on"; clearTimeout(toastT); toastT = setTimeout(() => { t.className = ""; }, 5000);
+  if (undo) $("#undo", t).onclick = async () => { t.className = ""; try { await undo(); toast("Undone"); } catch (e) { toast("Could not undo: " + e.message); } };
+}
+const nowSA = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(11, 16);
+const initials = (n) => { const w = String(n).trim().split(/\s+/); return (w.length > 1 ? w[0][0] + w[1][0] : w[0].slice(0, 2)).replace(/^./, (c) => c.toUpperCase()); };
+const sub = (p) => p.position || p.section;
+
+// one place to change a person's day: status + time in/out + note
+function editDay(id, day, after) {
+  const p = S.staff.find((x) => x.id === id), m = S.marks.get(key(id, day)) || {};
+  let code = m.status || "";
+  const el = sheet(`
+    <div class="sh-hd"><div><b>${esc(p.name)}</b><small>${esc(sub(p))} · ${esc(longDay(day))}</small></div><button class="x" data-close aria-label="Close">×</button></div>
+    <div class="codes big">${CODES.map(([c, w]) => `<button class="code ${code === c ? "c-" + c : ""}" data-c="${c}" aria-pressed="${code === c}">${w}</button>`).join("")}</div>
+    <div class="times">
+      <div><span class="lbl">Time in</span><div class="tw"><input type="time" id="tin" value="${esc(hm(m.time_in))}"><button class="btn" data-now="tin">Now</button></div></div>
+      <div><span class="lbl">Time out</span><div class="tw"><input type="time" id="tout" value="${esc(hm(m.time_out))}"><button class="btn" data-now="tout">Now</button></div></div>
+    </div>
+    <div><span class="lbl">Note</span><input id="note" value="${esc(m.note || "")}" placeholder="e.g. sick note, swapped shift"></div>
+    <p class="msg" id="shmsg"></p>
+    <div class="sh-ft">${m.status ? `<button class="btn ghost" id="clr">Clear this day</button>` : `<button class="btn ghost" data-close>Cancel</button>`}<button class="btn dark" id="ok">Save</button></div>`);
+  el.querySelectorAll(".code").forEach((b) => b.onclick = () => {
+    code = code === b.dataset.c ? "" : b.dataset.c;
+    el.querySelectorAll(".code").forEach((x) => { const on = x.dataset.c === code; x.className = "code" + (on ? " c-" + code : ""); x.setAttribute("aria-pressed", on); });
+    if (code === "L" && !$("#tin", el).value && day === todaySA()) $("#tin", el).value = nowSA();
+  });
+  el.querySelectorAll("[data-now]").forEach((b) => b.onclick = () => { $("#" + b.dataset.now, el).value = nowSA(); });
+  const go = async (keep) => {
+    if (keep && !code) return say($("#shmsg", el), "Tap Present, Late, Absent, Sick, Leave or Off first.", true);
+    say($("#shmsg", el), "Saving…");
+    el.querySelectorAll("button").forEach((b) => b.disabled = true);
+    try {
+      await save(id, day, keep ? code : "", $("#tin", el).value, $("#note", el).value, $("#tout", el).value);
+      closeSheet(); toast(`${p.name}: ${keep ? WORD[code] + " saved" : "day cleared"}`, () => restore(id, day, m, after)); after();
+    } catch (e) { el.querySelectorAll("button").forEach((b) => b.disabled = false); say($("#shmsg", el), "Not saved: " + e.message, true); }
+  };
+  $("#ok", el).onclick = () => go(true);
+  if ($("#clr", el)) $("#clr", el).onclick = () => go(false);
+}
+// put a day back the way it was (Undo)
+async function restore(id, day, prev, after) {
+  await save(id, day, prev.status || "", hm(prev.time_in), prev.note || "", hm(prev.time_out));
+  after();
+}
+
 // ---- TODAY (one day, one tap per person)
 async function pageToday() {
   show(`<p class="msg">Loading…</p>`);
   await Promise.all([loadStaff(), loadMarks(S.day, S.day)]);
   drawToday();
-  autoRefresh(async () => { await loadMarks(S.day, S.day); drawToday(true); });
+  autoRefresh(async () => { if (document.querySelector(".sheet-bg")) return; await loadMarks(S.day, S.day); drawToday(true); });
 }
 function drawToday(quiet) {
   const day = S.day, isToday = day === todaySA();
   const people = S.staff.filter((p) => p.active || S.marks.has(key(p.id, day)));
-  const c = counts(people.map((p) => p.id), [day]);
+  const c = counts(people.map((p) => p.id), [day]), done = people.length - c.none;
+  const secs = [...grouped(people).keys()];
+  if (S.section && !secs.includes(S.section)) S.section = "";
   const want = people.filter((p) => (!S.section || p.section === S.section) && (!S.q || p.name.toLowerCase().includes(S.q.toLowerCase())));
-  const secs = [...grouped(S.staff).keys()];
   const scrollY = window.scrollY;
   show(`
-    <div class="bar">
-      <label><span class="lbl">Day</span><input type="date" id="day" value="${day}"></label>
-      <button class="btn" id="prev" aria-label="Day before">◀</button><button class="btn" id="next" aria-label="Day after">▶</button>
-      ${isToday ? "" : `<button class="btn" id="now">Today</button>`}
-      <label><span class="lbl">Section</span><select id="sec"><option value="">All sections</option>${secs.map((s) => `<option ${s === S.section ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label>
-      <label class="grow"><span class="lbl">Find a name</span><input type="search" id="q" value="${esc(S.q)}" placeholder="e.g. Buhle"></label>
+    <div class="daybar">
+      <button class="iconbtn" id="prev" aria-label="Day before">‹</button>
+      <label class="daypick"><span class="dname">${esc(longDay(day))}</span><span class="dsub">${isToday ? "Today · tap to pick another day" : "Tap to pick a day"}</span><input type="date" id="day" value="${day}" aria-label="Pick a day"></label>
+      <button class="iconbtn" id="next" aria-label="Day after">›</button>
     </div>
-    <h3>${esc(longDay(day))}${isToday ? " <small>(today)</small>" : ""}</h3>
+    ${isToday ? "" : `<p><button class="btn wide" id="now">Back to today</button></p>`}
+    <div class="progress"><div class="pbar"><i style="width:${people.length ? Math.round(done * 100 / people.length) : 0}%"></i></div><span>${done} of ${people.length} marked</span></div>
     <div class="chips">${chip("P", "Came in", c.in)}${chip("L", "Late", c.L)}${chip("A", "Absent", c.A)}${chip("S", "Sick", c.S)}${chip("LV", "Leave", c.LV)}${chip("O", "Off", c.O)}${chip("", "Not marked", c.none)}</div>
-    ${S.admin && c.none ? `<p><button class="btn" id="rest">Mark the ${c.none} not marked as Present</button> <span class="msg" id="restmsg"></span></p>` : ""}
-    ${S.admin ? "" : `<p class="msg">View only.</p>`}
-    ${[...grouped(want)].map(([sec, list]) => `
-      <section class="card"><div class="hd"><h2>${esc(sec)}</h2><span class="meta">${counts(list.map((p) => p.id), [day]).in} of ${list.length} came in</span></div>
-      <div class="bd">${list.map(personRow).join("")}</div></section>`).join("") || `<p class="msg">Nobody found.</p>`}`);
+    <div class="filters">
+      <div class="segs">${["", ...secs].map((s) => `<button class="seg" data-s="${esc(s)}" aria-pressed="${s === S.section}">${esc(s || "Everyone")}</button>`).join("")}</div>
+      <input type="search" id="q" value="${esc(S.q)}" placeholder="Find a name" aria-label="Find a name">
+    </div>
+    ${c.none ? `<p><button class="btn wide" id="rest">Mark the ${c.none} not marked as Present</button></p>` : ""}
+    ${[...grouped(want)].map(([sec, list]) => { const sc = counts(list.map((p) => p.id), [day]);
+      return `<section class="card"><div class="hd"><div><h2>${esc(sec)}</h2><span class="meta">${sc.in} of ${list.length} came in</span></div>
+        ${sc.none ? `<button class="btn sm" data-allin="${esc(sec)}">All ${sc.none} Present</button>` : `<span class="done">✓ All marked</span>`}</div>
+      <div class="bd">${list.map(personRow).join("")}</div></section>`; }).join("") || `<p class="msg">Nobody found.</p>`}`);
   if (quiet) window.scrollTo(0, scrollY);
   $("#day").onchange = (e) => { if (e.target.value) { S.day = e.target.value; pageToday(); } };
   $("#prev").onclick = () => { S.day = addDays(S.day, -1); pageToday(); };
   $("#next").onclick = () => { S.day = addDays(S.day, 1); pageToday(); };
   if ($("#now")) $("#now").onclick = () => { S.day = todaySA(); pageToday(); };
-  $("#sec").onchange = (e) => { S.section = e.target.value; drawToday(); };
-  $("#q").oninput = (e) => { S.q = e.target.value; const pos = e.target.selectionStart; drawToday(); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
+  document.querySelectorAll(".seg").forEach((b) => b.onclick = () => { S.section = b.dataset.s; drawToday(); });
+  $("#q").oninput = (e) => { S.q = e.target.value; const pos = e.target.selectionStart; drawToday(true); const q = $("#q"); q.focus(); q.setSelectionRange(pos, pos); };
   if ($("#rest")) $("#rest").onclick = async (e) => {
     const b = e.target;
     if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = `Tap again to mark ${c.none} people Present`; b.classList.add("dark"); return; }
-    b.disabled = true; say("#restmsg", "Saving…");
+    b.disabled = true; b.textContent = "Saving…";
     const {data, error} = await db.rpc("mark_rest", {p_day: day, p_status: "P"});
-    if (error) { b.disabled = false; return say("#restmsg", error.message, true); }
-    await loadMarks(day, day); drawToday(true); say("#restmsg", `${data} marked Present.`);
+    if (error) { b.disabled = false; return toast("Not saved: " + error.message); }
+    await loadMarks(day, day); drawToday(true); toast(`${data} marked Present`);
   };
+  document.querySelectorAll("[data-allin]").forEach((b) => b.onclick = async () => {
+    const sec = b.dataset.allin, ids = want.filter((p) => p.section === sec && !S.marks.has(key(p.id, day))).map((p) => p.id);
+    if (!b.dataset.sure) { b.dataset.sure = "1"; b.textContent = `Tap again: ${ids.length} Present`; b.classList.add("dark"); return; }
+    b.disabled = true; b.textContent = "Saving…";
+    try { for (const id of ids) await save(id, day, "P", "", "", ""); toast(`${sec}: ${ids.length} marked Present`, async () => { for (const id of ids) await save(id, day, "", "", "", ""); drawToday(true); }); }
+    catch (e) { toast("Not saved: " + e.message); }
+    drawToday(true);
+  });
   document.querySelectorAll(".person").forEach(wirePerson);
 }
 function personRow(p) {
-  const m = S.marks.get(key(p.id, S.day)) || {}, dis = S.admin ? "" : "disabled";
+  const m = S.marks.get(key(p.id, S.day)) || {};
+  const info = m.status ? [m.time_in && "In " + hm(m.time_in), m.time_out && "Out " + hm(m.time_out), m.note].filter(Boolean).join(" · ") : "";
   return `<div class="person" data-id="${p.id}">
-    <div class="nm"><b>${esc(p.name)}</b><small>${esc(p.position || "")}${p.active ? "" : " · left"}</small></div>
-    <div class="codes">${CODES.map(([c, w]) => `<button class="code ${m.status === c ? "c-" + c : ""}" data-c="${c}" aria-pressed="${m.status === c}" title="${w}" ${dis}>${w}</button>`).join("")}</div>
-    <div class="extra" ${m.status || m.note ? "" : "hidden"}>
-      <label>Time in <input type="time" class="tm" value="${esc(hm(m.time_in))}" ${dis}></label>
-      <label>Time out <input type="time" class="tout" value="${esc(hm(m.time_out))}" ${dis}></label>
-      <input class="note" placeholder="Note (e.g. sick note, swapped shift)" value="${esc(m.note || "")}" ${dis}>
-      <span class="st"></span>
-    </div></div>`;
+    <button class="who-btn" data-edit aria-label="Times and note for ${esc(p.name)}">
+      <span class="av ${m.status ? "c-" + m.status : ""}">${esc(m.status || initials(p.name))}</span>
+      <span class="nm"><b>${esc(p.name)}</b><small>${esc(sub(p))}${p.active ? "" : " · left"}</small><small class="info">${info ? esc(info) + " · <u>edit</u>" : "<u>Add time / note</u>"}</small></span>
+    </button>
+    <div class="codes">${CODES.map(([c, w]) => `<button class="code ${m.status === c ? "c-" + c : ""}" data-c="${c}" aria-pressed="${m.status === c}">${w}</button>`).join("")}</div>
+  </div>`;
 }
 function wirePerson(row) {
-  if (!S.admin) return;
-  const id = +row.dataset.id, st = $(".st", row), extra = $(".extra", row);
-  const status = (t, bad) => { st.textContent = t; st.className = "st " + (bad ? "err" : "ok"); };
-  const cur = () => (S.marks.get(key(id, S.day)) || {});
+  const id = +row.dataset.id;
   row.querySelectorAll(".code").forEach((b) => b.onclick = async () => {
-    const was = cur().status, code = was === b.dataset.c ? "" : b.dataset.c;   // tap again = clear
-    row.querySelectorAll(".code").forEach((x) => { const on = x.dataset.c === code; x.className = "code" + (on ? " c-" + code : ""); x.setAttribute("aria-pressed", on); });
-    extra.hidden = !code; status("Saving…");
-    let time = $(".tm", row).value;
-    if (code === "L" && !time) { const n = new Date(Date.now() + 2 * 3600e3); if (S.day === todaySA()) { time = n.toISOString().slice(11, 16); $(".tm", row).value = time; } }
-    try { await save(id, S.day, code, code ? time : "", code ? $(".note", row).value : "", code ? $(".tout", row).value : ""); status(code ? "Saved ✓" : "Cleared ✓"); updateChips(); }
-    catch (e) { status("Not saved: " + e.message, true); }
+    const day = S.day, prev = {...(S.marks.get(key(id, day)) || {})}, code = prev.status === b.dataset.c ? "" : b.dataset.c;   // tap again = clear
+    let tin = hm(prev.time_in);
+    if (code === "L" && !tin && day === todaySA()) tin = nowSA();
+    row.classList.add("busy");
+    try {
+      await save(id, day, code, code ? tin : "", code ? prev.note || "" : "", code ? hm(prev.time_out) : "");
+      const p = S.staff.find((x) => x.id === id);
+      drawToday(true);
+      toast(`${p.name}: ${code ? WORD[code] : "cleared"}`, () => restore(id, day, prev, () => drawToday(true)));
+    } catch (e) { row.classList.remove("busy"); toast("Not saved: " + e.message); }
   });
-  const saveExtra = async () => {
-    const code = cur().status;
-    if (!code) return status("Tap a status first", true);
-    status("Saving…");
-    try { await save(id, S.day, code, $(".tm", row).value, $(".note", row).value, $(".tout", row).value); status("Saved ✓"); }
-    catch (e) { status("Not saved: " + e.message, true); }
-  };
-  $(".tm", row).onchange = saveExtra;
-  $(".tout", row).onchange = saveExtra;
-  $(".note", row).onchange = saveExtra;
-}
-function updateChips() {
-  const people = S.staff.filter((p) => p.active || S.marks.has(key(p.id, S.day)));
-  const c = counts(people.map((p) => p.id), [S.day]);
-  $(".chips").innerHTML = `${chip("P", "Came in", c.in)}${chip("L", "Late", c.L)}${chip("A", "Absent", c.A)}${chip("S", "Sick", c.S)}${chip("LV", "Leave", c.LV)}${chip("O", "Off", c.O)}${chip("", "Not marked", c.none)}`;
-  document.querySelectorAll("section.card").forEach((card) => {
-    const ids = [...card.querySelectorAll(".person")].map((r) => +r.dataset.id);
-    $(".meta", card).textContent = `${counts(ids, [S.day]).in} of ${ids.length} came in`;
-  });
-  const r = $("#rest"); if (r) { if (!c.none) r.parentElement.remove(); else { delete r.dataset.sure; r.classList.remove("dark"); r.textContent = `Mark the ${c.none} not marked as Present`; } }
+  $("[data-edit]", row).onclick = () => editDay(id, S.day, () => drawToday(true));
 }
 
 // ---- WEEK / MONTH grid
@@ -186,56 +243,38 @@ async function pageGrid() {
   const days = gridDays();
   await Promise.all([loadStaff(), loadMarks(days[0], days[days.length - 1])]);
   drawGrid();
-  autoRefresh(async () => { const d = gridDays(); await loadMarks(d[0], d[d.length - 1]); drawGrid(); });
+  autoRefresh(async () => { if (document.querySelector(".sheet-bg")) return; const d = gridDays(); await loadMarks(d[0], d[d.length - 1]); drawGrid(true); });
 }
-function drawGrid() {
+function drawGrid(quiet) {
   const days = gridDays(), a = days[0], b = days[days.length - 1], today = todaySA();
   const people = S.staff.filter((p) => p.active || days.some((d) => S.marks.has(key(p.id, d))));
   const title = S.view === "week" ? `${nice(a, {year: undefined})} – ${nice(b)}` : new Date(a + "T00:00:00Z").toLocaleDateString("en-ZA", {month: "long", year: "numeric", timeZone: "UTC"});
   const tot = (ids) => { const c = counts(ids, days); return `<td class="tot c-P">${c.in}</td><td class="tot">${c.L || ""}</td><td class="tot">${c.A || ""}</td><td class="tot">${c.S || ""}</td><td class="tot">${c.LV || ""}</td><td class="tot">${c.O || ""}</td>`; };
-  const ncol = days.length + 7;
+  const ncol = days.length + 7, sx = $(".scroll")?.scrollLeft || 0, sy = window.scrollY;
   show(`
     <div class="bar">
-      <label><span class="lbl">Show</span><select id="view"><option value="week" ${S.view === "week" ? "selected" : ""}>Week (Mon–Sun)</option><option value="month" ${S.view === "month" ? "selected" : ""}>Month</option></select></label>
-      ${S.view === "week" ? `<label><span class="lbl">Week of</span><input type="date" id="from" value="${a}"></label>` : `<label><span class="lbl">Month</span><input type="month" id="from" value="${a.slice(0, 7)}"></label>`}
-      <button class="btn" id="prev" aria-label="Before">◀</button><button class="btn" id="next" aria-label="After">▶</button>
-      <button class="btn" id="xl">Download Excel</button>
+      <div class="segs"><button class="seg" data-v="week" aria-pressed="${S.view === "week"}">Week</button><button class="seg" data-v="month" aria-pressed="${S.view === "month"}">Month</button></div>
+      <button class="iconbtn" id="prev" aria-label="Before">‹</button>
+      <label class="daypick"><span class="dname">${esc(title)}</span><span class="dsub">Tap to pick</span>${S.view === "week" ? `<input type="date" id="from" value="${a}" aria-label="Week of">` : `<input type="month" id="from" value="${a.slice(0, 7)}" aria-label="Month">`}</label>
+      <button class="iconbtn" id="next" aria-label="After">›</button>
+      <button class="btn" id="xl">Excel</button><button class="btn" id="pdf">PDF</button>
     </div>
     <p class="msg" id="xlmsg"></p>
-    <h3>${esc(title)}</h3>
-    <p class="msg">${CODES.map(([c, w]) => `<span class="pill c-${c}">${c} = ${w}</span>`).join(" ")}${S.admin ? " · tap a square to change it" : ""}</p>
+    <p class="msg">${CODES.map(([c, w]) => `<span class="pill c-${c}">${c} = ${w}</span>`).join(" ")} · tap a square to change it</p>
     <div class="scroll"><table class="grid">
       <thead><tr><th class="nm">Name</th>${days.map((d) => `<th class="${d === today ? "today" : ""}">${DAYS[dow(d)].slice(0, S.view === "week" ? 3 : 2)}<br>${+d.slice(8)}</th>`).join("")}<th>In</th><th>Late</th><th>Abs</th><th>Sick</th><th>Leave</th><th>Off</th></tr></thead>
-      <tbody>${[...grouped(people)].map(([sec, list]) => `<tr class="sec"><td class="nm">${esc(sec)}</td><td colspan="${ncol - 1}"></td></tr>` + list.map((p) => `<tr class="${p.active ? "" : "left"}"><td class="nm">${esc(p.name)}</td>${days.map((d) => { const m = S.marks.get(key(p.id, d)); return `<td class="cell ${m ? "c-" + m.status : ""} ${S.admin ? "edit" : ""}" data-id="${p.id}" data-d="${d}" title="${esc(m ? WORD[m.status] + (m.time_in ? " " + inOut(m) : "") + (m.note ? " · " + m.note : "") : "")}">${m ? m.status : ""}</td>`; }).join("")}${tot([p.id])}</tr>`).join("")).join("")}
+      <tbody>${[...grouped(people)].map(([sec, list]) => `<tr class="sec"><td class="nm">${esc(sec)}</td><td colspan="${ncol - 1}"></td></tr>` + list.map((p) => `<tr class="${p.active ? "" : "left"}"><td class="nm">${esc(p.name)}</td>${days.map((d) => { const m = S.marks.get(key(p.id, d)); return `<td class="cell edit ${m ? "c-" + m.status : ""}" data-id="${p.id}" data-d="${d}" title="${esc(m ? WORD[m.status] + (m.time_in ? " " + inOut(m) : "") + (m.note ? " · " + m.note : "") : "")}">${m ? m.status : ""}</td>`; }).join("")}${tot([p.id])}</tr>`).join("")).join("")}
         <tr class="sec"><td class="nm">Came in</td>${days.map((d) => `<td>${counts(people.map((p) => p.id), [d]).in}</td>`).join("")}<td colspan="6"></td></tr>
       </tbody></table></div>`);
-  $("#view").onchange = (e) => { S.view = e.target.value; pageGrid(); };
+  if (quiet) { $(".scroll").scrollLeft = sx; window.scrollTo(0, sy); }
+  document.querySelectorAll("[data-v]").forEach((x) => x.onclick = () => { S.view = x.dataset.v; pageGrid(); });
   $("#from").onchange = (e) => { if (!e.target.value) return; S.from = S.view === "week" ? monday(e.target.value) : e.target.value + "-01"; pageGrid(); };
   $("#prev").onclick = () => { S.from = S.view === "week" ? addDays(a, -7) : monthStart(addDays(a, -1)); pageGrid(); };
   $("#next").onclick = () => { S.from = S.view === "week" ? addDays(a, 7) : addDays(b, 1); pageGrid(); };
   $("#xl").onclick = () => excel(a, b, "#xlmsg");
-  if (S.admin) document.querySelectorAll("td.cell").forEach((td) => td.onclick = (e) => popCell(td, e));
+  $("#pdf").onclick = () => pdf(a, b, "#xlmsg");
+  document.querySelectorAll("td.cell").forEach((td) => td.onclick = () => editDay(+td.dataset.id, td.dataset.d, () => drawGrid(true)));
 }
-function popCell(td) {
-  document.querySelectorAll(".pop").forEach((x) => x.remove());
-  const id = +td.dataset.id, d = td.dataset.d, p = S.staff.find((x) => x.id === id), m = S.marks.get(key(id, d)) || {};
-  const pop = document.createElement("div"); pop.className = "pop";
-  pop.innerHTML = `<div class="t"><b>${esc(p.name)}</b> · ${esc(longDay(d))}</div>
-    <div class="codes">${CODES.map(([c, w]) => `<button class="code c-${c}" data-c="${c}" aria-pressed="${m.status === c}">${w}</button>`).join("")}<button class="code" data-c="">Clear</button></div>
-    <p class="msg" style="margin:8px 0 0"><button class="link" id="open">Times / note</button> · <button class="link" id="close">Close</button></p>`;
-  document.body.append(pop);
-  const r = td.getBoundingClientRect();
-  pop.style.top = (window.scrollY + r.bottom + 4) + "px";
-  pop.style.left = Math.max(8, Math.min(window.scrollX + r.left - 100, window.scrollX + document.documentElement.clientWidth - pop.offsetWidth - 8)) + "px";
-  pop.querySelectorAll(".code").forEach((b) => b.onclick = async () => {
-    pop.querySelectorAll(".code").forEach((x) => x.disabled = true);
-    try { await save(id, d, b.dataset.c, b.dataset.c ? m.time_in : "", b.dataset.c ? m.note : "", b.dataset.c ? m.time_out : ""); pop.remove(); drawGrid(); }
-    catch (e) { pop.querySelector(".t").insertAdjacentHTML("beforeend", `<div class="err">Not saved: ${esc(e.message)}</div>`); pop.querySelectorAll(".code").forEach((x) => x.disabled = false); }
-  });
-  $("#close", pop).onclick = () => pop.remove();
-  $("#open", pop).onclick = () => { pop.remove(); S.day = d; S.q = p.name; S.section = ""; location.hash = "#today"; };
-}
-document.addEventListener("click", (e) => { if (!e.target.closest(".pop, td.cell")) document.querySelectorAll(".pop").forEach((x) => x.remove()); });
 
 // ---- SUMMARY
 async function pageSummary() {
@@ -252,7 +291,7 @@ async function pageSummary() {
       <label><span class="lbl">From</span><input type="date" id="a" value="${a}"></label>
       <label><span class="lbl">To</span><input type="date" id="b" value="${b}"></label>
       ${quick.map(([n, x, y], i) => `<button class="btn ${x === a && y === b ? "dark" : ""}" data-q="${i}">${n}</button>`).join("")}
-      <button class="btn" id="xl">Download Excel</button>
+      <button class="btn" id="xl">Excel</button><button class="btn" id="pdf">PDF</button>
     </div>
     <p class="msg" id="xlmsg"></p>
     <h3>${esc(nice(a))} – ${esc(nice(b))} <small>(${days.length} days)</small></h3>
@@ -268,51 +307,194 @@ async function pageSummary() {
   $("#b").onchange = () => go($("#a").value, $("#b").value);
   document.querySelectorAll("[data-q]").forEach((btn) => btn.onclick = () => { const q = quick[+btn.dataset.q]; go(q[1], q[2]); });
   $("#xl").onclick = () => excel(a, b, "#xlmsg");
+  $("#pdf").onclick = () => pdf(a, b, "#xlmsg");
 }
 
-// ---- STAFF LIST
+// ---- STAFF LIST (tap a person to edit; add with one button)
 async function pageStaff() {
   show(`<p class="msg">Loading…</p>`);
   await loadStaff();
-  const secOpts = (v) => [...new Set([...SECTIONS, ...S.staff.map((p) => p.section)])].map((s) => `<option ${s === v ? "selected" : ""}>${esc(s)}</option>`).join("");
-  const dis = S.admin ? "" : "disabled";
+  drawStaff();
+}
+function drawStaff() {
+  const act = S.staff.filter((p) => p.active).length, left = S.staff.length - act, q = (S.sq || "").toLowerCase();
+  const list = S.staff.filter((p) => (p.active || S.showLeft) && (!q || p.name.toLowerCase().includes(q)));
   show(`
-    ${S.admin ? `<form class="card" id="add"><div class="hd"><h2>Add a new person</h2></div><div class="bd form">
-      <label><span class="lbl">Name</span><input name="name" required></label>
-      <label><span class="lbl">Section</span><select name="section">${secOpts("Waiters")}</select></label>
-      <label><span class="lbl">Position</span><input name="position" placeholder="e.g. Waitron, Barman"></label>
-      <div><button class="btn dark">Add</button> <span class="msg" id="amsg"></span></div></div></form>` : ""}
-    <h3>Staff list <small>(${S.staff.filter((p) => p.active).length} working, ${S.staff.filter((p) => !p.active).length} left)</small></h3>
-    <p class="msg">Someone left? Untick "Working here". Their days stay in the register.</p>
-    <div class="scroll"><table><thead><tr><th>Name</th><th>Section</th><th>Position</th><th>Working here</th><th></th></tr></thead>
-    <tbody>${[...grouped(S.staff)].map(([, list]) => list.map((p) => `<tr data-id="${p.id}" class="${p.active ? "" : "left"}">
-      <td><input class="f-name" value="${esc(p.name)}" ${dis}></td>
-      <td><select class="f-sec" ${dis}>${secOpts(p.section)}</select></td>
-      <td><input class="f-pos" value="${esc(p.position || "")}" ${dis}></td>
-      <td><input type="checkbox" class="f-act" ${p.active ? "checked" : ""} ${dis}></td>
-      <td>${S.admin ? `<button class="btn sm f-save" hidden>Save</button> <span class="msg"></span>` : ""}</td></tr>`).join("")).join("")}</tbody></table></div>`);
-  if (!S.admin) return;
-  $("#add").onsubmit = async (e) => {
-    e.preventDefault(); const f = e.target, name = f.name.value.trim();
-    if (!name) return;
-    const sort = Math.max(0, ...S.staff.map((p) => p.sort || 0)) + 1;
-    const {error} = await db.from("staff").insert({name, section: f.section.value, position: f.position.value.trim() || null, sort});
-    if (error) return say("#amsg", error.message, true);
-    pageStaff();
+    <div class="bar">
+      <button class="btn dark big" id="add">+ Add a person</button>
+      <label class="grow"><input type="search" id="sq" value="${esc(S.sq || "")}" placeholder="Find a name" aria-label="Find a name"></label>
+    </div>
+    <h3>Staff list <small>(${act} working${left ? `, ${left} left` : ""})</small></h3>
+    <p class="msg">Tap a person to change their name, section or position. Someone left? Switch off "Working here". Their days stay in the register.</p>
+    ${left ? `<label class="switch"><input type="checkbox" id="showleft" ${S.showLeft ? "checked" : ""}><span class="track"></span><span>Show people who left (${left})</span></label>` : ""}
+    ${[...grouped(list)].map(([sec, l]) => `<section class="card"><div class="hd"><div><h2>${esc(sec)}</h2><span class="meta">${l.filter((p) => p.active).length} working</span></div></div>
+      <div class="bd plist">${l.map((p) => `<button class="prow ${p.active ? "" : "left"}" data-id="${p.id}"><span class="av">${esc(initials(p.name))}</span><span class="nm"><b>${esc(p.name)}</b><small>${esc(p.position || "")}${p.daily_rate != null ? " · " + R(+p.daily_rate) + " a day" : ""}</small></span><span class="tag ${p.active ? "on" : ""}">${p.active ? "Working" : "Left"}</span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div></section>`).join("") || `<p class="msg">Nobody found.</p>`}`);
+  $("#add").onclick = () => editPerson(null);
+  $("#sq").oninput = (e) => { S.sq = e.target.value; const pos = e.target.selectionStart; drawStaff(); const x = $("#sq"); x.focus(); x.setSelectionRange(pos, pos); };
+  if ($("#showleft")) $("#showleft").onchange = (e) => { S.showLeft = e.target.checked; drawStaff(); };
+  document.querySelectorAll(".prow").forEach((b) => b.onclick = () => editPerson(S.staff.find((p) => p.id === +b.dataset.id)));
+}
+function editPerson(p) {
+  const secs = [...new Set([...SECTIONS, ...S.staff.map((x) => x.section)])];
+  const pos = [...new Set(S.staff.map((x) => x.position).filter(Boolean))].sort();
+  const el = sheet(`
+    <div class="sh-hd"><div><b>${p ? esc(p.name) : "Add a person"}</b><small>${p ? esc(p.section) : "New staff member"}</small></div><button class="x" data-close aria-label="Close">×</button></div>
+    <div class="fgrid">
+      <div class="full"><span class="lbl">Name</span><input id="f-name" value="${esc(p ? p.name : "")}" autocomplete="off"></div>
+      <div><span class="lbl">Section</span><select id="f-sec">${secs.map((s) => `<option ${s === (p ? p.section : (S.section || "Waiters")) ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></div>
+      <div><span class="lbl">Position</span><input id="f-pos" value="${esc(p ? p.position || "" : "")}" placeholder="e.g. Waitron, Barman" list="poslist" autocomplete="off"></div>
+      <div><span class="lbl">Daily rate (R)</span><input id="f-rate" type="number" inputmode="decimal" min="0" step="0.01" value="${p && p.daily_rate != null ? +p.daily_rate : ""}" placeholder="e.g. 250"></div>
+      ${p ? `<label class="switch full"><input type="checkbox" id="f-act" ${p.active ? "checked" : ""}><span class="track"></span><span>Working here</span></label>` : ""}
+    </div>
+    <datalist id="poslist">${pos.map((x) => `<option value="${esc(x)}">`).join("")}</datalist>
+    <p class="msg" id="shmsg"></p>
+    <div class="sh-ft"><button class="btn ghost" data-close>Cancel</button><button class="btn dark" id="ok">${p ? "Save" : "Add"}</button></div>`);
+  if (!p) setTimeout(() => $("#f-name", el).focus(), 50);
+  $("#ok", el).onclick = async () => {
+    const name = $("#f-name", el).value.trim();
+    if (!name) return say($("#shmsg", el), "Type a name.", true);
+    const rv = $("#f-rate", el).value.trim();
+    if (rv !== "" && !(+rv >= 0)) return say($("#shmsg", el), "Type a daily rate like 250, or leave it empty.", true);
+    const row = {name, section: $("#f-sec", el).value, position: $("#f-pos", el).value.trim() || null, daily_rate: rv === "" ? null : Math.round(+rv * 100) / 100};
+    say($("#shmsg", el), "Saving…"); $("#ok", el).disabled = true;
+    let res;
+    if (p) { row.active = $("#f-act", el).checked; res = await db.from("staff").update(row).eq("id", p.id); }
+    else { row.sort = Math.max(0, ...S.staff.map((x) => x.sort || 0)) + 1; res = await db.from("staff").insert(row); }
+    if (res.error) { $("#ok", el).disabled = false; return say($("#shmsg", el), res.error.message, true); }
+    closeSheet(); toast(p ? `${name} saved` : `${name} added`);
+    await loadStaff(); drawStaff();
   };
-  document.querySelectorAll("tr[data-id]").forEach((tr) => {
-    const btn = $(".f-save", tr), msg = $(".msg", tr);
-    tr.querySelectorAll("input, select").forEach((x) => x.oninput = x.onchange = () => { btn.hidden = false; msg.textContent = ""; });
-    btn.onclick = async () => {
-      const name = $(".f-name", tr).value.trim(); if (!name) return say(msg, "Name is empty", true);
-      btn.disabled = true;
-      const {error} = await db.from("staff").update({name, section: $(".f-sec", tr).value, position: $(".f-pos", tr).value.trim() || null, active: $(".f-act", tr).checked}).eq("id", +tr.dataset.id);
-      btn.disabled = false;
-      if (error) return say(msg, error.message, true);
-      btn.hidden = true; say(msg, "Saved ✓");
-      const p = S.staff.find((x) => x.id === +tr.dataset.id); Object.assign(p, {name, active: $(".f-act", tr).checked}); tr.className = p.active ? "" : "left";
-    };
+}
+
+// ---- PAY (daily rate x paid days; managers type the rate on each row)
+const R = (n) => "R " + (Math.round(n * 100) / 100).toLocaleString("en-US", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+async function loadSettings() {
+  const {data, error} = await db.from("register_settings").select("*");
+  if (error) throw new Error(error.message);
+  S.set = Object.fromEntries((data || []).map((r) => [r.key, r.value]));
+}
+const paidCodes = () => ["P", "L", ...(S.set?.pay_sick === "yes" ? ["S"] : []), ...(S.set?.pay_leave === "yes" ? ["LV"] : [])];
+function payRows(days) {
+  const paid = paidCodes();
+  const people = [...grouped(S.staff.filter((p) => p.active || days.some((d) => S.marks.has(key(p.id, d)))))].flatMap(([, l]) => l);
+  return people.map((p) => {
+    const c = counts([p.id], days), pd = paid.reduce((n, k) => n + c[k], 0), rate = p.daily_rate == null ? null : +p.daily_rate;
+    return {p, c, paidDays: pd, rate, pay: rate == null ? null : rate * pd, notMarked: counts([p.id], days.filter((d) => d <= todaySA())).none};
   });
+}
+async function pagePay() {
+  show(`<p class="msg">Loading…</p>`);
+  const a = monday(S.payFrom), days = range(a, addDays(a, 6));
+  await Promise.all([loadStaff(), loadMarks(days[0], days[6]), loadSettings()]);
+  drawPay();
+}
+function drawPay() {
+  const a = monday(S.payFrom), b = addDays(a, 6), days = range(a, b), rows = payRows(days);
+  const total = rows.reduce((n, r) => n + (r.pay || 0), 0), noRate = rows.filter((r) => r.rate == null).length, unmarked = rows.reduce((n, r) => n + r.notMarked, 0);
+  const sw = (k, label) => `<label class="switch"><input type="checkbox" data-set="${k}" ${S.set[k] === "yes" ? "checked" : ""}><span class="track"></span><span>${label}</span></label>`;
+  show(`
+    <div class="daybar">
+      <button class="iconbtn" id="prev" aria-label="Week before">‹</button>
+      <label class="daypick"><span class="dname">${esc(nice(a, {year: undefined}))} – ${esc(nice(b))}</span><span class="dsub">Pay week Monday to Sunday · tap to pick</span><input type="date" id="from" value="${a}" aria-label="Week of"></label>
+      <button class="iconbtn" id="next" aria-label="Week after">›</button>
+    </div>
+    <div class="paytop">
+      <div class="chip big"><b>${R(total)}</b><span>Pay this week</span></div>
+      <div class="chip"><b>${rows.reduce((n, r) => n + r.paidDays, 0)}</b><span>Paid days</span></div>
+      <div class="chip ${noRate ? "warn" : ""}"><b>${noRate}</b><span>No rate yet</span></div>
+      <div class="chip ${unmarked ? "warn" : ""}"><b>${unmarked}</b><span>Days not marked</span></div>
+    </div>
+    <div class="exports"><button class="btn dark big" id="xl">Download Excel</button><button class="btn big" id="pdf">Download PDF</button><span class="msg" id="xlmsg"></span></div>
+    <details class="card rules"><summary class="hd"><div><h2>How pay is worked out</h2><span class="meta">Daily rate × paid days. Present and Late are paid days. Absent and Off are not paid. Tap to change.</span></div></summary>
+      <div class="bd">${sw("pay_sick", "Pay sick days")}${sw("pay_leave", "Pay leave days")}<p class="msg">These switches count for every manager.</p></div></details>
+    ${[...new Map(rows.map((r) => [r.p.section, rows.filter((x) => x.p.section === r.p.section)]))].map(([sec, list]) => `
+      <section class="card"><div class="hd"><div><h2>${esc(sec)}</h2><span class="meta">${list.length} people</span></div><b class="sectot">${R(list.reduce((n, r) => n + (r.pay || 0), 0))}</b></div>
+      <div class="bd plist">${list.map((r) => `<div class="payrow ${r.p.active ? "" : "left"}" data-id="${r.p.id}">
+        <span class="nm"><b>${esc(r.p.name)}</b><small>${esc(sub(r.p))}${r.p.active ? "" : " · left"}</small>
+          <small class="days">${r.paidDays} paid day${r.paidDays === 1 ? "" : "s"}${r.c.L ? ` · ${r.c.L} late` : ""}${r.c.A ? ` · <span class="bad">${r.c.A} absent</span>` : ""}${r.c.S ? ` · ${r.c.S} sick` : ""}${r.c.LV ? ` · ${r.c.LV} leave` : ""}${r.c.O ? ` · ${r.c.O} off` : ""}${r.notMarked ? ` · <span class="bad">${r.notMarked} not marked</span>` : ""}</small></span>
+        <label class="rate"><span>R</span><input type="number" inputmode="decimal" min="0" step="0.01" value="${r.rate == null ? "" : r.rate}" placeholder="Rate" aria-label="Daily rate for ${esc(r.p.name)}"><small>per day</small></label>
+        <b class="pay">${r.pay == null ? `<span class="muted">—</span>` : R(r.pay)}</b>
+      </div>`).join("")}</div></section>`).join("")}`);
+  $("#from").onchange = (e) => { if (e.target.value) { S.payFrom = monday(e.target.value); pagePay(); } };
+  $("#prev").onclick = () => { S.payFrom = addDays(a, -7); pagePay(); };
+  $("#next").onclick = () => { S.payFrom = addDays(a, 7); pagePay(); };
+  $("#xl").onclick = () => excel(a, b, "#xlmsg");
+  $("#pdf").onclick = () => pdf(a, b, "#xlmsg");
+  document.querySelectorAll("[data-set]").forEach((x) => x.onchange = async () => {
+    const {error} = await db.from("register_settings").update({value: x.checked ? "yes" : "no"}).eq("key", x.dataset.set);
+    if (error) { x.checked = !x.checked; return toast("Not saved: " + error.message); }
+    S.set[x.dataset.set] = x.checked ? "yes" : "no"; toast("Saved"); const open = $(".rules").open; drawPay(); $(".rules").open = open;
+  });
+  document.querySelectorAll(".payrow input").forEach((inp) => inp.onchange = async () => {
+    const id = +inp.closest(".payrow").dataset.id, p = S.staff.find((x) => x.id === id), v = inp.value.trim() === "" ? null : Math.round(+inp.value * 100) / 100;
+    if (v != null && !(v >= 0)) return toast("Type a rate like 250");
+    const was = p.daily_rate;
+    const {error} = await db.from("staff").update({daily_rate: v}).eq("id", id);
+    if (error) return toast("Not saved: " + error.message);
+    p.daily_rate = v; const y = window.scrollY; drawPay(); window.scrollTo(0, y);
+    toast(`${p.name}: ${v == null ? "rate removed" : R(v) + " a day"}`, async () => { const r = await db.from("staff").update({daily_rate: was}).eq("id", id); if (r.error) throw new Error(r.error.message); p.daily_rate = was; drawPay(); });
+  });
+}
+
+// ---- PDF (opens a print-ready page; choose "Save as PDF")
+async function pdf(a, b, msgSel) {
+  const w = window.open("", "_blank");
+  if (!w) return say(msgSel, "Allow pop-ups for this site to make the PDF.", true);
+  w.document.write("<p style='font-family:sans-serif'>Making the PDF…</p>");
+  try {
+    await Promise.all([loadMarks(a, b), S.set ? null : loadSettings()]);
+    const days = range(a, b), rows = payRows(days), period = `${nice(a)} – ${nice(b)}`;
+    const total = rows.reduce((n, r) => n + (r.pay || 0), 0);
+    const logo = new URL("../db/logo.png", location.href).href;
+    const cell = (p, d) => { const m = S.marks.get(key(p.id, d)); if (!m) return "<td></td>"; return `<td class="c c-${m.status}"><b>${m.status}</b>${m.time_in || m.time_out ? `<small>${esc(hm(m.time_in))}${m.time_out ? "–" + esc(hm(m.time_out)) : ""}</small>` : ""}</td>`; };
+    let sec = "";
+    const regRows = rows.map((r) => { const h = r.p.section !== sec ? `<tr class="sec"><td colspan="${days.length + 4}">${esc(r.p.section)}</td></tr>` : ""; sec = r.p.section;
+      return h + `<tr><td class="nm"><b>${esc(r.p.name)}</b><small>${esc(r.p.position || "")}</small></td>${days.map((d) => cell(r.p, d)).join("")}<td class="n">${r.c.in}</td><td class="n">${r.c.A || ""}</td><td class="n">${r.c.S + r.c.LV || ""}</td></tr>`; }).join("");
+    sec = "";
+    const payRowsHtml = rows.map((r) => { const h = r.p.section !== sec ? `<tr class="sec"><td colspan="9">${esc(r.p.section)}</td></tr>` : ""; sec = r.p.section;
+      return h + `<tr><td class="nm"><b>${esc(r.p.name)}</b></td><td>${esc(r.p.position || "")}</td><td class="n">${r.c.P}</td><td class="n">${r.c.L || ""}</td><td class="n">${r.c.S || ""}</td><td class="n">${r.c.LV || ""}</td><td class="n b">${r.paidDays}</td><td class="n">${r.rate == null ? "" : R(r.rate)}</td><td class="n b">${r.pay == null ? "" : R(r.pay)}</td></tr>`; }).join("");
+    const head = (title) => `<div class="hdr"><img src="${logo}" alt=""><div class="addr"><b>The Boma Café Sandton</b><br>127 Wroxham Road, Paulshof, Sandton, Johannesburg<br>info@thebomacafe.co.za | 071 592 1190</div></div>
+      <h1>${title}</h1><div class="grid"><div><span>Week</span><b>${esc(period)}</b></div><div><span>Staff</span><b>${rows.length}</b></div><div><span>Pay this week</span><b>${R(total)}</b></div><div><span>Printed</span><b>${esc(nice(todaySA()))}</b></div></div>`;
+    w.document.open();
+    w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Boma_Staff_Register_and_Pay_${a}_to_${b}</title><style>
+      @page { size: A4 landscape; margin: 10mm 10mm 14mm; }
+      * { box-sizing: border-box; } body { font-family: Arial, Helvetica, sans-serif; color: #111; font-size: 9pt; margin: 0; }
+      .page + .page { break-before: page; }
+      .hdr { display: flex; justify-content: space-between; align-items: flex-start; } .hdr img { height: 16mm; }
+      .addr { text-align: right; font-size: 8pt; line-height: 1.45; color: #333; } .addr b { font-size: 10pt; color: #111; }
+      h1 { font-size: 16pt; font-weight: 600; margin: 3mm 0 2mm; }
+      .grid { display: flex; gap: 6mm; background: #efefef; padding: 2mm 3mm; margin-bottom: 3mm; } .grid div { flex: 1; } .grid span { display: block; font-size: 7pt; color: #666; } .grid b { font-size: 9.5pt; }
+      table { width: 100%; border-collapse: collapse; } th, td { border: .6pt solid #999; padding: 1mm 1.5mm; vertical-align: middle; }
+      thead { display: table-header-group; } tr { break-inside: avoid; }
+      th { background: #e4e4e4; font-size: 7.5pt; } td.nm small { display: block; color: #666; font-size: 7pt; } td.nm { white-space: nowrap; }
+      tr.sec td { background: #f3f3f3; font-weight: bold; } .n { text-align: right; } .b { font-weight: bold; }
+      td.c { text-align: center; } td.c small { display: block; font-size: 6.5pt; color: #333; }
+      .c-P { background: #c6efce; } .c-L { background: #ffeb9c; } .c-A { background: #ffc7ce; } .c-S { background: #ddebf7; } .c-LV { background: #e4dfec; } .c-O { background: #e7e6e6; }
+      tfoot td { font-weight: bold; background: #f3f3f3; }
+      .key { font-size: 7.5pt; margin: 2mm 0 0; color: #333; }
+      .sig { margin-top: 6mm; } .sig td { border: 0; border-bottom: .6pt solid #999; padding: 5mm 2mm 1mm; } .sig th { border: 0; border-bottom: .6pt solid #555; background: none; text-align: left; color: #555; font-weight: normal; }
+      .foot { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: space-between; font-size: 7pt; color: #555; background: #fff; }
+      .page { padding-bottom: 6mm; }
+      .tip { font-family: sans-serif; background: #fff4e5; border: 1px solid #e2581b; padding: 10px 14px; margin: 0 0 12px; border-radius: 8px; }
+      @media print { .tip { display: none; } }
+    </style></head><body>
+    <div class="tip">To save as a PDF: in the print box choose <b>Save as PDF</b>, then Save.</div>
+    <div class="page">${head("Staff attendance register")}
+      <table><thead><tr><th>Name</th>${days.map((d) => `<th>${DAYS[dow(d)]}<br>${esc(nice(d, {year: undefined}))}</th>`).join("")}<th>Came in</th><th>Absent</th><th>Sick / leave</th></tr></thead><tbody>${regRows}</tbody></table>
+      <p class="key">${CODES.map(([c, ww]) => `${c} = ${ww}`).join(" &nbsp; ")} &nbsp;·&nbsp; times are in–out</p></div>
+    <div class="page">${head("Weekly pay")}
+      <table><thead><tr><th>Name</th><th>Position</th><th>Present</th><th>Late</th><th>Sick</th><th>Leave</th><th>Paid days</th><th>Daily rate</th><th>Pay</th></tr></thead><tbody>${payRowsHtml}</tbody>
+      <tfoot><tr><td colspan="6">Total</td><td class="n">${rows.reduce((n, r) => n + r.paidDays, 0)}</td><td></td><td class="n">${R(total)}</td></tr></tfoot></table>
+      <p class="key">Paid days = ${paidCodes().map((c) => WORD[c]).join(" + ")}. Pay = daily rate × paid days.</p>
+      <table class="sig"><tr><th style="width:32%">Name</th><th style="width:22%">Capacity</th><th style="width:30%">Signature</th><th>Date</th></tr><tr><td></td><td>Manager</td><td></td><td></td></tr></table></div>
+    <div class="foot"><span>Staff register and weekly pay · ${esc(period)}</span><span>Prepared by Christopher</span></div>
+    </body></html>`);
+    w.document.close();
+    const go = () => { w.focus(); w.print(); };
+    const img = w.document.querySelector("img");
+    if (img && !img.complete) { img.onload = go; img.onerror = go; } else setTimeout(go, 300);
+    say(msgSel, "PDF ready: choose Save as PDF in the print box.");
+  } catch (e) { w.close(); say(msgSel, "Could not make the PDF: " + e.message, true); }
 }
 
 // ------------------------------------------------------------------ Excel (Register + Summary + Late & notes)
@@ -337,8 +519,14 @@ async function excel(a, b, msgSel) {
       cols: [{h: "Date", t: "d", w: 12}, {h: "Day", w: 6}, {h: "Name", w: 16}, {h: "Section", w: 13}, {h: "Status", w: 9}, {h: "Time in", w: 8}, {h: "Time out", w: 9}, {h: "Note", w: 50}], rows: []};
     for (const d of days) for (const p of people) { const m = S.marks.get(key(p.id, d));
       if (m && (m.time_in || m.time_out || m.note || ["L", "A", "S"].includes(m.status))) notes.rows.push([d, DAYS[dow(d)], p.name, p.section, {v: WORD[m.status], s: "c" + m.status}, hm(m.time_in), hm(m.time_out), m.note || ""]); }
-    const blob = XL.book([reg, sum, notes]);
-    const fn = `Boma_Staff_Register_${a}_to_${b}.xlsx`;
+    if (!S.set) await loadSettings();
+    const pr = payRows(days);
+    const pay = {name: "Pay", title: "Staff Pay", sub: `The Boma Cafe Sandton · ${period} · paid days = ${paidCodes().map((c) => WORD[c]).join(" + ")}`,
+      cols: [{h: "Name", w: 16}, {h: "Section", w: 13}, {h: "Position", w: 14}, {h: "Present", t: "n"}, {h: "Late", t: "n"}, {h: "Absent", t: "n"}, {h: "Sick", t: "n"}, {h: "Leave", t: "n"}, {h: "Off", t: "n"}, {h: "Paid days", t: "n", w: 10}, {h: "Daily rate", t: "r", w: 12}, {h: "Pay", t: "r", w: 13}],
+      rows: pr.map((r) => [r.p.name + (r.p.active ? "" : " (left)"), r.p.section, r.p.position || "", r.c.P, r.c.L, r.c.A, r.c.S, r.c.LV, r.c.O, r.paidDays, r.rate == null ? "" : r.rate, r.pay == null ? "" : r.pay])};
+    pay.rows.push([], [{v: "Total", s: "b"}, "", "", "", "", "", "", "", "", {v: pr.reduce((n, r) => n + r.paidDays, 0), s: "b"}, "", {v: pr.reduce((n, r) => n + (r.pay || 0), 0), s: "br"}]);
+    const blob = XL.book([reg, pay, sum, notes]);
+    const fn = `Boma_Staff_Register_and_Pay_${a}_to_${b}.xlsx`;
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = fn;
     document.body.append(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 4000);
     say(msgSel, "Downloaded " + fn + ".");
