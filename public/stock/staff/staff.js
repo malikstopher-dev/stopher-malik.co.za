@@ -345,31 +345,45 @@ async function excel(a, b, msgSel) {
   } catch (e) { say(msgSel, "Could not make the file: " + e.message, true); }
 }
 
-// ------------------------------------------------------------------ login (same login as the stock database)
+// ------------------------------------------------------------------ login (managers only, 14 Dec 2026)
+// Managers = stock database admins + the logins in register_managers (e.g. user name "managers").
+// A user name without "@" is the register's own login: name@register.thebomacafe.co.za
+const loginEmail = (s) => { s = s.trim().toLowerCase(); return s.includes("@") ? s : s.replace(/\s+/g, "") + "@register.thebomacafe.co.za"; };
 function loginScreen(msg) {
   $("#who").innerHTML = "";
   document.querySelector("nav.menu").hidden = true;
-  show(`<form class="card login" id="login"><div class="hd"><h2>Sign in</h2></div><div class="bd form">
-    <label class="full"><span class="lbl">Email</span><input type="email" name="email" autocomplete="username" required></label>
+  show(`<form class="card login" id="login"><div class="hd"><h2>Managers sign in</h2></div><div class="bd form">
+    <label class="full"><span class="lbl">User name or email</span><input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="full"><span class="lbl">Password</span><input type="password" name="pw" autocomplete="current-password" required></label>
     <div class="full"><button class="btn dark">Sign in</button></div>
-    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "Same login as the stock database.")}</span></div></div></form>`);
+    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "The staff register is for managers only.")}</span></div></div></form>`);
   $("#login").onsubmit = async (e) => {
     e.preventDefault(); say("#lmsg", "Signing in…");
-    const {error} = await db.auth.signInWithPassword({email: e.target.email.value.trim(), password: e.target.pw.value});
-    if (error) say("#lmsg", "Wrong email or password.", true); else start();
+    const {error} = await db.auth.signInWithPassword({email: loginEmail(e.target.email.value), password: e.target.pw.value});
+    if (error) say("#lmsg", "Wrong user name or password.", true); else start();
   };
+}
+function notManager() {
+  $("#who").innerHTML = "";
+  document.querySelector("nav.menu").hidden = true;
+  show(`<div class="card login"><div class="hd"><h2>Managers only</h2></div><div class="bd">
+    <p class="msg">The staff register is for managers only. This login can't open it.</p>
+    <p><button class="btn dark" id="asmgr">Sign in as a manager</button></p></div></div>`);
+  $("#asmgr").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
 }
 async function start() {
   const {data} = await db.auth.getSession();
   if (!data.session) return loginScreen();
   S.me = data.session.user;
+  const ok = await db.rpc("is_register_manager");
+  if (ok.error) throw new Error(ok.error.message);
+  if (ok.data !== true) return notManager();
   const roles = await db.from("user_roles").select("*").eq("user_id", S.me.id);
   const role = roles.data && roles.data[0];
-  if (!role) { await db.auth.signOut(); return loginScreen("This login has no access yet. Ask Christopher."); }
-  S.name = role.name; S.admin = role.role === "admin";
+  const nm = role ? null : await db.rpc("my_name");
+  S.name = role ? role.name : (nm && nm.data) || "Manager"; S.admin = true;
   document.querySelector("nav.menu").hidden = false;
-  $("#who").innerHTML = `${esc(S.name)} · ${S.admin ? "can mark" : "view only"} · <button class="link" id="out">Sign out</button>`;
+  $("#who").innerHTML = `${esc(S.name)} · can mark · <button class="link" id="out">Sign out</button>`;
   $("#out").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
   window.onhashchange = route; route();
 }
