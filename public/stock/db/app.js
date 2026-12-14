@@ -387,29 +387,30 @@ async function download(filename, sheets, msgSel) {
   say(msgSel, "Downloaded " + filename + ".");
 }
 
-// ------------------------------------------------------------------ login
+// ------------------------------------------------------------------ login (one sign in for the whole Boma site)
+// A user name without "@" is name@register.thebomacafe.co.za (e.g. "managers").
+const loginEmail = (s) => { s = s.trim().toLowerCase(); return s.includes("@") ? s : s.replace(/\s+/g, "") + "@register.thebomacafe.co.za"; };
 function loginScreen(msg) {
   $("#who").innerHTML = "";
   document.querySelector("nav.menu").hidden = true;
   show(`<form class="card login" id="login"><div class="hd"><h2>Sign in</h2></div><div class="bd form">
-    <label class="full"><span class="lbl">Email</span><input type="email" name="email" autocomplete="username" required></label>
+    <label class="full"><span class="lbl">User name or email</span><input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="full"><span class="lbl">Password</span><input type="password" name="pw" autocomplete="current-password" required></label>
-    <div class="full"><button class="btn dark">Sign in</button> <button type="button" class="link" id="new">First time? Make a login</button></div>
-    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "")}</span></div></div></form>`);
+    <div class="full"><button class="btn dark">Sign in</button></div>
+    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "One sign in for Live stock, Stock database and Staff register.")}</span></div></div></form>`);
   $("#login").onsubmit = async (e) => {
     e.preventDefault(); say("#lmsg", "Signing in…");
-    const {error} = await db.auth.signInWithPassword({email: e.target.email.value.trim(), password: e.target.pw.value});
-    if (error) say("#lmsg", "Wrong email or password.", true); else start();
+    const {error} = await db.auth.signInWithPassword({email: loginEmail(e.target.email.value), password: e.target.pw.value});
+    if (error) say("#lmsg", "Wrong user name or password.", true); else start();
   };
-  $("#new").onclick = async () => {
-    const f = $("#login"), email = f.email.value.trim(), pw = f.pw.value;
-    if (!email || pw.length < 8) return say("#lmsg", "Type your email and a password of at least 8 characters, then tap 'Make a login'.", true);
-    say("#lmsg", "Making your login…");
-    const {error} = await db.auth.signUp({email, password: pw});
-    if (error) return say("#lmsg", error.message, true);
-    await db.auth.signOut();
-    say("#lmsg", "Your login is made. Christopher now gives it access; then sign in.");
-  };
+}
+function noStockAccess() {
+  $("#who").innerHTML = "";
+  document.querySelector("nav.menu").hidden = true;
+  show(`<div class="card login"><div class="hd"><h2>No stock access</h2></div><div class="bd">
+    <p class="msg">This login opens the <a href="/stock/staff/">Staff register</a>, not the stock database.</p>
+    <p><a class="btn dark" style="display:inline-block;text-decoration:none" href="/stock/staff/">Open the Staff register</a> <button class="btn" id="other">Sign in with another login</button></p></div></div>`);
+  $("#other").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
 }
 async function start() {
   const {data} = await db.auth.getSession();
@@ -417,7 +418,7 @@ async function start() {
   S.me = data.session.user;
   try { await loadBase(); }
   catch (e) {
-    if (e.message === "NO_ROLE") { await db.auth.signOut(); return loginScreen("This login has no access to the stock database yet. Ask Christopher."); }
+    if (e.message === "NO_ROLE") return noStockAccess();
     throw e;
   }
   document.querySelector("nav.menu").hidden = false;

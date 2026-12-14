@@ -544,7 +544,7 @@ function loginScreen(msg) {
     <label class="full"><span class="lbl">User name or email</span><input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
     <label class="full"><span class="lbl">Password</span><input type="password" name="pw" autocomplete="current-password" required></label>
     <div class="full"><button class="btn dark">Sign in</button></div>
-    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "The staff register is for managers only.")}</span></div></div></form>`);
+    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "The staff register is for managers only. One sign in for the whole Boma site.")}</span></div></div></form>`);
   $("#login").onsubmit = async (e) => {
     e.preventDefault(); say("#lmsg", "Signing in…");
     const {error} = await db.auth.signInWithPassword({email: loginEmail(e.target.email.value), password: e.target.pw.value});
