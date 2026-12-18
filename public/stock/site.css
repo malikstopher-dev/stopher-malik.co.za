@@ -23,3 +23,211 @@
   .sitebar .who { margin-left: auto; }
 }
 @media print { .sitebar { display: none !important; } }
+
+/* Stock dashboard theme from the Boma operations preview. */
+body:has(> #app #menu), body[data-boma-stock] {
+  --paper: #fffefb;
+  --ink: #143b32;
+  --soft: #54685f;
+  --line: #dce4da;
+  --band: #edf3ea;
+  --flame: #bd7924;
+  background: #f6f6f0;
+  margin: 0;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .sitebar {
+  background: #10372f;
+  border-bottom: 3px solid #e5ad57;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .sitebar .in,
+:is(body:has(> #app #menu), body[data-boma-stock]) .wrap {
+  max-width: 1480px;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .sitebar nav a:hover {
+  background: #275548;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .sitebar nav a[aria-current="page"] {
+  background: #275548;
+  border-bottom-color: #e5ad57;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) :is(h1, .card h2) {
+  font-family: Georgia, serif;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: -.025em;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) h1 {
+  font-size: clamp(2rem, 4vw, 2.5rem);
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) :is(.card, .tile, .fcard, .bk) {
+  background: #fffefb;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: 0 2px 4px #19382e08;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .card .hd {
+  border-color: var(--line);
+  border-radius: 11px 11px 0 0;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .tile[aria-pressed="true"] {
+  color: #fffefb;
+  background: #174a3c;
+  border-color: #174a3c;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) .tile[aria-pressed="true"] .ok {
+  color: #d7eadf;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) :is(.btn, input, select) {
+  border-radius: 8px;
+}
+
+:is(body:has(> #app #menu), body[data-boma-stock]) th {
+  background: var(--band);
+  border-bottom-color: var(--line);
+}
+
+#app #menu {
+  padding: 8px;
+  gap: 4px;
+  background: #10372f;
+  border: 0;
+  border-radius: 12px;
+}
+
+#app #menu a {
+  color: #e2ece6;
+  margin: 0;
+  padding: 9px 12px;
+  background: none;
+  font-family: var(--body);
+  font-size: .86rem;
+  text-transform: none;
+  letter-spacing: 0;
+  border: 0;
+  border-radius: 7px;
+}
+
+#app #menu a:hover, #app #menu a[aria-current="page"] {
+  background: #275548;
+  color: #fff;
+}
+
+#app #menu a[aria-current="page"] {
+  box-shadow: inset 3px 0 #e5ad57;
+}
+
+body[data-boma-stock] nav.menu {
+  border-top-color: var(--line);
+  border-bottom: 2px solid #bd7924;
+}
+
+body[data-boma-stock] nav.menu a[hidden] {
+  display: none;
+}
+
+@media (min-width: 980px) {
+  #app > .wrap {
+    display: grid;
+    grid-template-columns: 208px minmax(0, 1fr);
+    column-gap: clamp(18px, 3vw, 42px);
+    align-items: start;
+  }
+
+  #app > .wrap > :not(#menu) {
+    grid-column: 2;
+  }
+
+  #app #menu {
+    grid-column: 1;
+    grid-row: 1 / span 5;
+    flex-direction: column;
+    position: sticky;
+    top: 16px;
+    margin-top: 20px;
+    max-height: calc(100vh - 32px);
+    overflow-y: auto;
+  }
+}
+
+@media print {
+  body:has(> #app #menu), body[data-boma-stock] {
+    background: #fff;
+  }
+
+  #app > .wrap {
+    display: block;
+  }
+
+  #app #menu {
+    display: none !important;
+  }
+}
+
+.stock-batch {
+  max-width: 900px;
+}
+
+.stock-batch :is(.batch-details, .batch-line) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.stock-batch .batch-line {
+  display: grid;
+  grid-template-columns: minmax(210px, 2fr) minmax(85px, .6fr) minmax(105px, .75fr) auto;
+  align-items: end;
+  gap: 10px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.stock-batch label[hidden] {
+  display: none;
+}
+
+.stock-batch :is(.batch-details, .batch-line) input,
+.stock-batch .batch-line select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.stock-batch .batch-actions {
+  display: flex;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.stock-batch .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+@media (max-width: 600px) {
+  .stock-batch .batch-line {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .stock-batch .batch-line label:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .stock-batch .batch-line button {
+    justify-self: start;
+  }
+}
