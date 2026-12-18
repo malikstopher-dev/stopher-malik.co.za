@@ -98,7 +98,7 @@ function say(el, text, bad) { if (typeof el === "string") el = $(el); if (el) { 
 function route() {
   const page = (location.hash || "#stock").slice(1).split("/")[0];
   document.querySelectorAll("nav.menu a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + page ? "page" : "false"));
-  ({stock: pageStock, moves: pageMoves, till: pageTill}[page] || pageStock)().catch((e) => show(`<p class="msg bad">Something went wrong: ${esc(e.message)}</p>`));
+  ({stock: pageStock, moves: pageMoves, till: pageTill, batch: S.admin ? pageBatch : pageStock}[page] || pageStock)().catch((e) => show(`<p class="msg bad">Something went wrong: ${esc(e.message)}</p>`));
 }
 
 // ---- STOCK
@@ -391,6 +391,8 @@ async function download(filename, sheets, msgSel) {
 // A user name without "@" is name@register.thebomacafe.co.za (e.g. "managers").
 const loginEmail = (s) => { s = s.trim().toLowerCase(); return s.includes("@") ? s : s.replace(/\s+/g, "") + "@register.thebomacafe.co.za"; };
 function loginScreen(msg) {
+  window.onhashchange = null;
+  S.admin = false;
   $("#who").innerHTML = "";
   document.querySelector("nav.menu").hidden = true;
   show(`<form class="card login" id="login"><div class="hd"><h2>Sign in</h2></div><div class="bd form">
@@ -422,6 +424,7 @@ async function start() {
     throw e;
   }
   document.querySelector("nav.menu").hidden = false;
+  $("#batch-nav").hidden = !S.admin;
   $("#who").innerHTML = `${esc(S.name)} · ${S.admin ? "can book" : "view only"} · <button class="link" id="out">Sign out</button>`;
   $("#out").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
   window.onhashchange = route; route();

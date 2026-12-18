@@ -82,9 +82,9 @@ tr.void td small, tr.void td:last-child { text-decoration: none; }
 .sum { display: flex; gap: 24px; flex-wrap: wrap; margin: 14px 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 footer { margin-top: 40px; font-size: .72rem; color: var(--soft); text-align: right; }
 </style>
-<link rel="stylesheet" href="/stock/site.css">
+<link rel="stylesheet" href="/stock/site.css?v=stock-batch">
 </head>
-<body>
+<body data-boma-stock>
 <div class="sitebar"><div class="in">
   <a class="brand" href="/stock/"><img src="/stock/db/logo.png" alt=""><span>The Boma Cafe</span></a>
   <nav aria-label="Boma pages"><a href="/stock/">Live stock</a><a href="/stock/db/" aria-current="page">Stock database</a><a href="/stock/staff/">Staff register</a></nav>
@@ -95,13 +95,14 @@ footer { margin-top: 40px; font-size: .72rem; color: var(--soft); text-align: ri
     <img src="logo.png" alt="The Boma Cafe">
     <div class="ttl"><h1>Stock database</h1><div class="sub">The Boma Cafe Sandton · runs next to the Idealpos till</div></div>
   </header>
-  <nav class="menu"><a href="#stock">Stock now</a><a href="#moves">Moves</a><a href="#till">Till sales</a></nav>
+  <nav class="menu"><a href="#stock">Stock now</a><a href="#moves">Moves</a><a href="#till">Till sales</a><a href="#batch" id="batch-nav" hidden>Book stock batch</a></nav>
   <main id="main"></main>
   <footer>Prepared by Christopher</footer>
 </div>
 <script src="config.js"></script>
 <script src="supabase.js"></script>
 <script src="xl.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v=stock-batch"></script>
+<script src="batch.js?v=stock-batch"></script>
 </body>
 </html>
