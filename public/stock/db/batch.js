@@ -1,6 +1,6 @@
 "use strict";
 
-function pageBatch() {
+async function pageBatch() {
   const batchTypes = ["Delivery", "Transfer", "Waste/Breakage"];
   const places = S.places.map((p) => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
   const active = [...S.products.values()].filter((p) => p.active);
