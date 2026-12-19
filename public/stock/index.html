@@ -624,7 +624,43 @@ function vMoves(box) {
 
 /* ---------- Photos ---------- */
 const PHOTOS = D.photos || [];
-const photoURL = (id) => (window.PHOTO_URL ? window.PHOTO_URL(id) : Promise.resolve("p/" + id + ".jpg"));
+const liveSlipPrefix = "live-receipt:";
+const liveSlipFiles = new Map();
+let liveSlipState = "new";
+let liveSlipPhotos = [];
+async function readLiveSlipPhoto(id) {
+  if (!/^live-receipt:[a-f0-9]{64}$/.test(id) || !SB) throw new Error("Invalid receipt");
+  if (!liveSlipFiles.has(id)) {
+    const request = (async () => {
+      const r = await SB.from("boma_slip_files").select("image_bytes").eq("id", id.slice(liveSlipPrefix.length)).single();
+      const hex = r.data?.image_bytes;
+      if (r.error || typeof hex !== "string" || !/^\\x(?:[0-9a-f]{2})+$/i.test(hex) || hex.length > 5000002) {
+        throw r.error || new Error("Receipt image unavailable");
+      }
+      const bytes = new Uint8Array((hex.length - 2) / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(2 + i * 2, 4 + i * 2), 16);
+      return URL.createObjectURL(new Blob([bytes], {type:"image/jpeg"}));
+    })();
+    liveSlipFiles.set(id, request);
+    request.catch(() => liveSlipFiles.delete(id));
+  }
+  return liveSlipFiles.get(id);
+}
+async function loadLiveSlipPhotos() {
+  if (liveSlipState !== "new") return;
+  liveSlipState = "loading";
+  try {
+    const {data: auth} = SB ? await SB.auth.getSession() : {data: null};
+    if (!auth?.session) { liveSlipState = "login"; return; }
+    const r = await SB.from("boma_slip_files").select("id,receipt_day,label,amount_zar").order("receipt_day",{ascending:false}).order("id").limit(150);
+    if (r.error) throw r.error;
+    liveSlipPhotos = (r.data || []).map(p => ({id:liveSlipPrefix + p.id, day:p.receipt_day, k:"slip", pl:"", cap:p.label+" · "+R(Number(p.amount_zar))}));
+    liveSlipState = "ready";
+  } catch (err) { liveSlipState = "unavailable"; }
+  finally { if (S.view === "slips") render(); }
+}
+const photoURL = (id) => typeof id === "string" && id.startsWith(liveSlipPrefix) ? readLiveSlipPhoto(id)
+  : (window.PHOTO_URL ? window.PHOTO_URL(id) : Promise.resolve("p/" + id + ".jpg"));
 const lazy = ("IntersectionObserver" in window) ? new IntersectionObserver((es) => es.forEach(e => {
   if (!e.isIntersecting) return; lazy.unobserve(e.target); loadImg(e.target);
 }), {rootMargin: "300px"}) : null;
@@ -642,7 +678,7 @@ function photoGrid(list) {
 }
 function openPhoto(p) {
   const ov = el("div", "lightbox"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", p.cap);
-  const img = el("img"); img.alt = p.cap; photoURL(p.id).then(u => { img.src = u; });
+  const img = el("img"); img.alt = p.cap; photoURL(p.id).then(u => { img.src = u; }).catch(() => { img.alt = "Photo could not load"; });
   const cap = el("div", "lbcap", dayName(p.day) + " · " + (p.pl ? p.pl + ": " : "") + p.cap);
   const x = el("button", "btn", "Close"); x.type = "button";
   const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
@@ -658,6 +694,17 @@ function vSlips(box) {
   const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Slips"));
   bar.append(xlButton("Download Excel", () => ["Boma Slips " + fileDay() + ".xlsx", [xlSlips()]]));
   const facts = el("div", "facts"); box.append(facts);
+  loadLiveSlipPhotos();
+  if (liveSlipState === "loading") box.append(el("p", "d", "Checking for recent slip uploads…"));
+  if (liveSlipState === "login") box.append(el("p", "d", "Sign in with a stock account to see new uploads."));
+  if (liveSlipState === "unavailable") box.append(el("p", "d", "Recent uploads are unavailable. Previously saved slips are shown below."));
+  if (liveSlipPhotos.length) {
+    box.append(el("h3", null, "Recent uploaded receipts (" + liveSlipPhotos.length + ")"));
+    box.append(el("p", "d", "Supporting images only. Uploading a photo does not book a purchase or expense."));
+    for (const day of [...new Set(liveSlipPhotos.map(p => p.day))]) {
+      box.append(el("div", "place-h", dayName(day, true)), photoGrid(liveSlipPhotos.filter(p => p.day === day)));
+    }
+  }
   const sp = PHOTOS.filter(p => p.k === "slip");
   const s1 = el("span", null, "Slips "); s1.append(el("b", null, String(D.slips.length))); facts.append(s1);
   const s2 = el("span", null, "Total "); s2.append(el("b", null, R(D.slips.reduce((a, s) => a + (s.total || 0), 0)))); facts.append(s2);
