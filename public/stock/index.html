@@ -2024,9 +2024,61 @@ async function liveLink() {
   }
 }
 
+// Read Back Stock from the ledger after applying the snapshot's normal live updates.
+async function syncBackStock() {
+  const note = text => { $("#upd").textContent += " · " + text; };
+  const pk = LPLACE.back;
+  if (!SB || !D.live || !D.places.some(p => p.k === pk)) return;
+  try {
+    const {data: auth} = await SB.auth.getSession();
+    if (!auth?.session) { note("sign in with a stock account for live Back Stock"); return; }
+    const [live, history, periods] = await Promise.all([
+      SB.from("stock_now").select("product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance").eq("place_id", "back"),
+      SB.from("openings").select("period_id,product_id,qty").eq("place_id", "back"),
+      SB.from("periods").select("id,starts")
+    ]);
+    if (live.error || !live.data?.length) throw live.error || new Error("Back Stock not available");
+    const fields = ["opening", "qty_in", "sold", "qty_out", "balance"];
+    if (!live.data.every(r => r.product_id && r.name && fields.every(k => r[k] != null && Number.isFinite(Number(r[k]))))) {
+      throw new Error("Incomplete Back Stock balances");
+    }
+    const names = new Map();
+    for (const r of live.data) {
+      const name = lItem(r.product_id, {[r.product_id]: r});
+      if (!name) continue;
+      names.set(r.product_id, name);
+      const it = D.items[name];
+      const v = lEntry(name, pk);
+      v.n = fields.map(k => Number(r[k]));
+      v.o = lQty(it, v.n[0]);
+      if (r.low_level != null && Number.isFinite(Number(r.low_level))) v.mn = Number(r.low_level);
+      lBump(name, pk, 1, 0);
+    }
+    // Correct only known Back Stock openings; retain the snapshot's other locations and history.
+    if (!history.error && !periods.error && D.ext?.periods) {
+      const perById = new Map((periods.data || []).map(p => [p.id, p.starts]));
+      const perByDate = new Map(D.ext.periods.map(p => [p.day, p]));
+      for (const r of history.data || []) {
+        const date = perById.get(r.period_id);
+        const per = perByDate.get(date);
+        const name = names.get(r.product_id);
+        if (!per || date < "2026-12-07" || !name || r.qty == null || !Number.isFinite(Number(r.qty))) continue;
+        const back = per.op[pk] || (per.op[pk] = {});
+        back[name] = Number(r.qty);
+      }
+    }
+    const y = window.scrollY;
+    render();
+    note("Back Stock from live database");
+    window.scrollTo(0, y);
+  } catch (e) {
+    note("live Back Stock unavailable; showing saved figures");
+  }
+}
+
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 route();
-liveLink();
+liveLink().then(syncBackStock);
 
 }
 
