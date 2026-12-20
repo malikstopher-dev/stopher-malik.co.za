@@ -845,6 +845,50 @@ function xlEquip() {
 }
 
 /* ---------- Bookings: events per day with the stock they need ---------- */
+function mergeLiveBookings(base, updates) {
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const last9 = s => { const n = String(s || "").replace(/\D/g,""); return n.length >= 9 ? n.slice(-9) : ""; };
+  const time = s => (String(s || "").match(/\b(\d{1,2})[:h]([0-5]\d)/i) || []).slice(1).join(":").padStart(5,"0");
+  const rows = base.map(b => ({...b}));
+  for (const u of updates) {
+    const names = [u.client, ...(u.aliases || [])].map(norm);
+    const phone = last9(u.contact);
+    const matching = rows.map((b,i) => ({b,i})).filter(({b}) => {
+      if (b.day !== u.day) return false;
+      if (phone && last9(b.contact) === phone) return true;
+      return names.includes(norm(b.client)) && (!u.arrive || time(b.arrive) === "00000" || time(u.arrive) === "00000" || time(b.arrive) === time(u.arrive));
+    });
+    if (matching.length > 1) continue; // Never guess between separate existing reservations.
+    const {b = {}, i = -1} = matching[0] || {};
+    if (/^(cancel|declin|reject|no.show)/i.test(b.status || "")) continue;
+    const next = {...b, day:u.day, client:u.client, pax:u.pax};
+    for (const k of ["contact","arrive","desc"]) if (u[k] && !next[k]) next[k] = u[k];
+    if (u.area && (!b.area || u.area.includes("Table"))) next.area = u.area;
+    if (u.status && (!/^conf/i.test(b.status || "") || /^conf/i.test(u.status))) next.status = u.status;
+    if (u.note && !String(next.note || "").includes(u.note)) next.note = [next.note,u.note].filter(Boolean).join(" · ");
+    if (i < 0) rows.push(next); else rows[i] = next;
+  }
+  return rows.sort((a,b) => a.day.localeCompare(b.day) || (+(/\d+/.exec(a.arrive || "") || [99])[0]) - (+(/\d+/.exec(b.arrive || "") || [99])[0]) || String(a.arrive || "").localeCompare(String(b.arrive || "")));
+}
+let liveBookingState = "new";
+async function loadLiveBookings() {
+  if (liveBookingState !== "new") return;
+  liveBookingState = "loading";
+  try {
+    const {data: auth} = SB ? await SB.auth.getSession() : {data: null};
+    if (!auth?.session) { liveBookingState = "login"; return; }
+    const r = await SB.from("boma_booking_updates").select("day,client,aliases,pax,arrive,area,status,note,contact,desc").order("day").order("booking_id");
+    if (r.error) throw r.error;
+    D.bookings = {...(D.bookings || {}), events:mergeLiveBookings(D.bookings?.events || [], r.data || [])};
+    liveBookingState = "ready";
+  } catch (e) { liveBookingState = "unavailable"; }
+  finally { if (S.view === "bookings") render(); }
+}
+function bookingToday() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-ZA", {timeZone:"Africa/Johannesburg",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  return parts.year + "-" + parts.month + "-" + parts.day;
+}
+
 function bkStock(name) {
   const box = el("span");
   const it = D.items[name];
@@ -887,10 +931,13 @@ function bkDay(day, evs) {
 }
 function vBookings(box) {
   const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Bookings"));
+  const messages = {new:"Checking live bookings…", loading:"Checking live bookings…", login:"Sign in with a stock account to see the latest bookings.", unavailable:"Live bookings unavailable; showing the saved list.", ready:"Updated from the live booking list."};
+  box.append(el("div", "meta", messages[liveBookingState]));
   const B = D.bookings;
   if (!B || !B.events || !B.events.length) { box.append(el("div", "empty", "No bookings recorded yet.")); return; }
   bar.append(xlButton("Download Excel", () => ["Boma Bookings " + fileDay() + ".xlsx", xlBookings()]));
-  const up = B.events.filter(b => b.day >= D.today), past = B.events.filter(b => b.day < D.today);
+  const today = bookingToday();
+  const up = B.events.filter(b => b.day >= today), past = B.events.filter(b => b.day < today);
   const sum = (xs, k) => xs.reduce((a, b) => a + (b[k] || 0), 0);
   const facts = el("div", "facts"); box.append(facts);
   for (const [l, v] of [["Coming up ", up.length + " bookings"], ["Guests ", sum(up, "pax")], ["Booked value ", R(sum(up, "total"))], ["Deposits paid ", R(sum(up, "deposit"))], ["Balance due ", R(sum(up, "balance"))]]) { const s = el("span", null, l); s.append(el("b", null, String(v))); facts.append(s); }
@@ -2125,6 +2172,7 @@ async function syncBackStock() {
 
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 route();
+loadLiveBookings();
 liveLink().then(syncBackStock);
 
 }
