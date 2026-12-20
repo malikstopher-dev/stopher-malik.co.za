@@ -301,6 +301,19 @@ table.ros .nt { color: var(--flame); font-weight: 800; }
 <style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 <link rel="stylesheet" href="/stock/site.css?v=stock-batch">
 <style>
+/* Keep the original stock-sheet colours independent of the shared dashboard theme. */
+#app #view table.st {
+  --paper: #ffffff; --ink: #111111; --soft: #5b5550; --line: #d9d4cf; --band: #f5f3f1;
+  color: var(--ink);
+}
+#app #view table.st thead th {
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom-color: var(--ink);
+}
+#app #view table.st thead th.cl { background: #2b2b2b; }
+</style>
+<style>
 #lock { min-height: calc(100vh - 64px); }
 #lock .box { width: 100%; max-width: 360px; display: grid; gap: 12px; text-align: center; }
 #lock .lead { color: var(--soft); font-size: .92rem; margin: 0; }
