@@ -1,7 +1,7 @@
 /* Boma stock database - website. Prepared by Christopher. */
 "use strict";
 
-const CFG = window.BOMA_DB || {};
+
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fmtN = (x) => { if (x == null || x === "") return ""; const n = Number(x); return Math.abs(n - Math.round(n)) < 1e-9 ? String(Math.round(n)) : n.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); };
@@ -84,7 +84,7 @@ async function loadBase() {
   S.byName = new Map(products.map((p) => [norm(p.name), p]));
   const role = roles.data && roles.data[0];
   if (!role) throw new Error("NO_ROLE");
-  S.name = role.name; S.admin = role.role === "admin";
+  S.name = role.name; S.admin = section.admin && role.role === "admin";
 }
 async function loadStock() {
   S.stock = (await all(() => db.from("stock_now").select("*").order("place_id").order("sort")))
@@ -96,7 +96,7 @@ const placeName = (id) => (S.places.find((p) => p.id === id) || {}).name || id |
 function show(html) { $("#main").innerHTML = html; }
 function say(el, text, bad) { if (typeof el === "string") el = $(el); if (el) { el.textContent = text; el.className = "msg" + (bad ? " bad" : ""); } }
 function route() {
-  const page = (location.hash || "#stock").slice(1).split("/")[0];
+  const key = location.hash.slice(1); const page = ["stock","moves","till","batch"].includes(key) && (key!=="batch"||S.admin)?key:"stock";
   document.querySelectorAll("nav.menu a").forEach((a) => a.setAttribute("aria-current", a.getAttribute("href") === "#" + page ? "page" : "false"));
   ({stock: pageStock, moves: pageMoves, till: pageTill, batch: S.admin ? pageBatch : pageStock}[page] || pageStock)().catch((e) => show(`<p class="msg bad">Something went wrong: ${esc(e.message)}</p>`));
 }
@@ -387,50 +387,18 @@ async function download(filename, sheets, msgSel) {
   say(msgSel, "Downloaded " + filename + ".");
 }
 
-// ------------------------------------------------------------------ login (one sign in for the whole Boma site)
-// A user name without "@" is name@register.thebomacafe.co.za (e.g. "managers").
-const loginEmail = (s) => { s = s.trim().toLowerCase(); return s.includes("@") ? s : s.replace(/\s+/g, "") + "@register.thebomacafe.co.za"; };
-function loginScreen(msg) {
-  window.onhashchange = null;
-  S.admin = false;
-  $("#who").innerHTML = "";
-  document.querySelector("nav.menu").hidden = true;
-  show(`<form class="card login" id="login"><div class="hd"><h2>Sign in</h2></div><div class="bd form">
-    <label class="full"><span class="lbl">User name or email</span><input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-    <label class="full"><span class="lbl">Password</span><input type="password" name="pw" autocomplete="current-password" required></label>
-    <div class="full"><button class="btn dark">Sign in</button></div>
-    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "One sign in for Live stock, Stock database and Staff register.")}</span></div></div></form>`);
-  $("#login").onsubmit = async (e) => {
-    e.preventDefault(); say("#lmsg", "Signing in…");
-    const {error} = await db.auth.signInWithPassword({email: loginEmail(e.target.email.value), password: e.target.pw.value});
-    if (error) say("#lmsg", "Wrong user name or password.", true); else start();
-  };
-}
-function noStockAccess() {
-  $("#who").innerHTML = "";
-  document.querySelector("nav.menu").hidden = true;
-  show(`<div class="card login"><div class="hd"><h2>No stock access</h2></div><div class="bd">
-    <p class="msg">This login opens the <a href="/stock/staff/">Staff register</a>, not the stock database.</p>
-    <p><a class="btn dark" style="display:inline-block;text-decoration:none" href="/stock/staff/">Open the Staff register</a> <button class="btn" id="other">Sign in with another login</button></p></div></div>`);
-  $("#other").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
-}
-async function start() {
-  const {data} = await db.auth.getSession();
-  if (!data.session) return loginScreen();
-  S.me = data.session.user;
-  try { await loadBase(); }
-  catch (e) {
-    if (e.message === "NO_ROLE") return noStockAccess();
-    throw e;
-  }
-  document.querySelector("nav.menu").hidden = false;
-  $("#batch-nav").hidden = !S.admin;
-  $("#who").innerHTML = `${esc(S.name)} · ${S.admin ? "can book" : "view only"} · <button class="link" id="out">Sign out</button>`;
-  $("#out").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
-  window.onhashchange = route; route();
-}
-window.addEventListener("DOMContentLoaded", () => {
-  if (!CFG.url || !CFG.anonKey) { document.querySelector("nav.menu").hidden = true; show(`<p class="msg">The stock database is not connected yet.</p>`); return; }
-  db = (window.BOMA_FAKE_DB) || supabase.createClient(CFG.url, CFG.anonKey);
-  start().catch((e) => show(`<p class="msg bad">Could not reach the stock database: ${esc(e.message)}</p>`));
+
+window.addEventListener('DOMContentLoaded',async()=>{
+ if(!section)return;
+ db=section.db;
+ if(!db){show('<p>Sign in with your stock account to continue.</p>');return}
+ S.me={id:section.uid};
+ try{
+  await loadBase();
+  document.querySelector('nav.menu').hidden=false;
+  $('#batch-nav').hidden=!S.admin;
+  window.onhashchange=route;route();
+ }catch{
+  show('<p class="msg">Could not load stock. Check your account and reload.</p>');
+ }
 });

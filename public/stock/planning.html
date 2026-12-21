@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>The Boma Café · Stock control</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f4ee;color:#192f2a;font:14px/1.52 Arial,sans-serif;font-variant-numeric:tabular-nums}aside{background:#103b32;color:#f6f3e7;width:219px;position:fixed;inset:0 auto 0 0;padding:30px 15px;display:flex;flex-direction:column;overflow:auto}main{max-width:1540px;margin-left:219px;padding:0 clamp(18px,3.2vw,64px) 24px}.mark{font:bold 29px Georgia;letter-spacing:-1px;text-align:center}.mark small{display:block;font:11px Arial;letter-spacing:3px;color:#e6c397;margin:8px 0 32px}nav{display:grid;gap:5px}nav button,aside a{display:flex;align-items:center;gap:12px;color:#d3e4d8;font-size:14px;background:none;border:0;padding:12px;text-decoration:none;text-align:left;white-space:nowrap}nav svg{height:19px;width:19px;stroke:currentColor;fill:none;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round}nav button.on{background:#e6eed9;color:#103b32;font-weight:bold}nav button:hover,aside a:hover{background:#285449;color:white}.links{margin-top:auto;padding-top:30px}.links a{border-top:1px solid #ffffff20;justify-content:space-between}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #dbdfd7;padding:19px 0;margin-bottom:26px}.eyebrow,th,label,small{font-size:11px;letter-spacing:1.15px;font-weight:bold;text-transform:uppercase;color:#5a7167}h1,h2,h3,p{margin:0}h1,h2,.big{font:normal 35px/1.18 Georgia,serif;letter-spacing:-.9px}h2{font-size:23px;letter-spacing:-.4px}h3{font-size:15px}p{color:#52665f;margin:6px 0}footer{font-size:12px;color:#687870;padding:18px 0}.cards,.split{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}.split{grid-template-columns:1.2fr 1fr}.box,.card{background:white;border:1px solid #dde2da;border-radius:14px;padding:21px;min-width:0}.box{margin-top:18px}.split .box{margin:0}.card{display:block;text-align:left;color:inherit;font-weight:400}.card .big{display:block;margin:12px 0 6px;font-size:clamp(25px,2.35vw,39px)}.card small{display:flex;justify-content:space-between;gap:6px}.card:first-child{background:#194e41;color:white;border-color:#194e41}.card:first-child small,.card:first-child p{color:#dbebdb}.card:hover{border-color:#ad895c;transform:translateY(-1px)}button,input,select{font:inherit;max-width:100%;border:1px solid #ccd6cf;background:#fff;color:#193c32;border-radius:8px;padding:8px 12px}button{font-weight:600;cursor:pointer}button:hover{background:#e9efe6}button.primary,.tabs .on{color:white;background:#175341;border-color:#175341}button.primary:hover{background:#26705b}input:focus,select:focus,button:focus-visible{outline:2px solid #be843c;outline-offset:1px}input[type=number]{max-width:112px;width:100%;min-width:74px;text-align:right;padding:8px}input::placeholder{color:#82958e}label{display:grid;gap:6px}label>*{font-size:14px;text-transform:none;letter-spacing:0;font-weight:400}form,.tools,.tabs{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.tools{margin:16px 0 4px}.tag{display:inline-block;font-size:12px;border-radius:7px;white-space:nowrap;background:#e5efe5;color:#2a624d;padding:4px 9px;font-weight:600}.amber,.notice{background:#fff0d8;color:#81541c}.red{background:#f9e5dd;color:#a23e28}.grey{background:#eff1ef;color:#52665f}.notice{margin-top:16px;border-radius:10px;padding:13px 16px;font-size:13px}.table{overflow:auto;max-height:64vh;margin-top:16px;scrollbar-color:#c1cfc4 transparent}table{border-spacing:0;width:100%;font-size:13px;text-align:left}th,td{padding:11px 10px;border-bottom:1px solid #e7ebe6;vertical-align:middle}th{position:sticky;z-index:2;top:0;background:#eff3ec;font-size:10.5px;white-space:nowrap}td:first-child{font-weight:600}td small{display:block;font-size:10px;letter-spacing:.4px;margin-top:3px}td.num,th.num{text-align:right;white-space:nowrap}tr:hover td{background:#faf9f3}.bargrid td:first-child,.bargrid th:first-child{position:sticky;left:0;z-index:1;background:white;min-width:161px;max-width:182px}.bargrid th:first-child{z-index:3;background:#eff3ec}.bargrid td{padding:7px 5px}.bargrid input{max-width:80px}.bargrid .reason{max-width:165px;width:150px}.muted{color:#62766e;font-size:13px}.track{height:10px;background:#f0f2ea;border-radius:4px;margin:8px 0 15px;display:flex;overflow:hidden}.track i{height:100%;display:block}.item{padding:14px 0;border-bottom:1px solid #e4e8e1}.item:last-child{border:0}.plain{background:none;border:none;color:#29684f;padding:5px 0}.detail{font-size:12px;color:#6c7a72}.bad{color:#a13e20}.success{color:#216645}details{margin-top:14px}summary{cursor:pointer;color:#205846;font-weight:bold}#toast{position:fixed;right:18px;bottom:16px;background:#103b32;color:white;padding:11px 18px;border-radius:10px;z-index:8}#toast:empty{display:none}.thin{font-weight:400}.pill{display:inline-block;border:1px solid #c8d4cb;padding:5px 11px;border-radius:20px;font-size:12px;color:#4b6258}.light{color:#96b9aa}a{color:#195140}
+@media(max-width:1010px){aside{position:static;width:auto;padding:14px;gap:10px}.mark{display:flex;align-items:center;gap:12px;text-align:left;font-size:23px}.mark small{margin:0;font-size:9px}.links{display:none}nav{display:flex;overflow:auto}nav button{padding:8px 10px;font-size:13px}main{margin:0}header{margin-bottom:20px;padding:14px 0}.split{grid-template-columns:1fr}.box,.card{padding:16px}}
+@media(max-width:680px){.cards{grid-template-columns:1fr;gap:8px}.card{padding:14px 16px}.card .big{margin:5px 0 0}.card p{font-size:12px;margin:2px 0}.box{padding:13px}h1{font-size:30px}h2{font-size:21px}main{padding:0 13px 18px}header{gap:8px}.bargrid td:first-child{min-width:106px;max-width:114px}.tabs{gap:6px}button{font-size:13px}input,select{font-size:16px}.table{max-height:69vh}.tools>*{max-width:100%}}
+@media print{aside,header,button,.tools,form,#toast,.tabs{display:none!important}main{margin:0;padding:0}body{background:white;font-size:11px}.table{overflow:visible;max-height:none}.box,.card{padding:8px}th,td{font-size:10px;padding:5px!important;position:static!important}tr,.card{break-inside:avoid}.bargrid input{min-width:0;width:52px;padding:0;font-size:10px}.bargrid td:first-child{min-width:75px}.bargrid input.reason{width:80px}.cards{display:flex}.card{flex:1;color:#193c32!important}.card *{color:#193c32!important}*{print-color-adjust:exact}@page{size:A4 landscape;margin:10mm}}
+body.locked aside,body.locked main,body.locked #toast,body:not(.locked) #access{display:none!important}#access{margin:10vh auto;max-width:435px;width:94%;padding:28px}#access h1{margin:16px 0}#access p{margin:18px 0}#access input{width:100%}#access a.primary{display:block;background:#175341;color:white;text-decoration:none;padding:11px 18px;border-radius:8px;margin-bottom:18px;text-align:center}#access form{display:grid;margin:15px 0}#access .plain{display:inline-block}header a{font-size:13px}aside{padding-top:22px}nav button{padding:10px}#view input[aria-label$="answer"]{min-width:145px}</style>
+<body class="locked"><div id="access" role="status">Opening dashboard…</div><script>
+const section=(()=>{try{return parent!==window&&parent.stockSection?.(window)}catch{return null}})();
+if(!section)location.replace('/stock/'+(location.hash||'#dashboard'));
+else {
+ window.addEventListener('hashchange',()=>section.sync(location.hash.slice(1)));
+ document.addEventListener('click',e=>{
+   const a=e.target.closest('a[href]');if(!a||a.origin!==location.origin||a.getAttribute('href').startsWith('#'))return;
+   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard'}[a.pathname];
+   if(target){e.preventDefault();section.navigate(target)}
+ });
+}
+</script><aside><div class="mark">The Boma Café<small>Sandton</small></div><nav id="nav"></nav></aside>
+<main><header><div><b class="eyebrow">Stock control</b> &nbsp; <span class="pill">Saved review · 18–19 Dec</span></div><div class="tabs"><button onclick="backup()">Export drafts</button><button onclick="print()">Print</button></div></header><div id="view"></div><footer><span id="status"></span><span>Prepared by Christopher</span></footer></main><div role="status" id="toast"></div>
+
+<script id="dashboardCode" type="text/plain">const {snapshot,drafts,storageName,problem}=window.reportState;delete window.reportState;
+let lookup='storeroom',term='',offset=0,requestID=0;
+function current(){
+ return '<div class="row"><h1>Live balances</h1><a href="/stock/">All stock pages ↗</a></div><p>Current book balances from BOMA STOCK. Search by product name or code. Quantities use the database unit.</p>'+(!account?'<div class="notice">The password opens the saved review. For live balances, <a href="/stock/db/">sign in with a stock account</a>, then return to Dashboard.</div>':box('Stock by location',`<form class="tools" onsubmit="event.preventDefault();term=$('item').value.trim();offset=0;lookupStock()"><label>Location<select id="place" onchange="lookup=this.value;offset=0;lookupStock()">${Object.entries(places).map(([k,v])=>`<option value="${k}" ${lookup===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Item<input id="item" maxlength="60" placeholder="Name or code" value="${esc(term)}"></label><button class="primary">Search / refresh</button></form><div id="liveResult" aria-live="polite">Loading…</div>`))
+}
+async function lookupStock(){
+ if(!account||!$('liveResult'))return;
+ const rid=++requestID,out=$('liveResult');out.textContent='Checking balances…';
+ try{
+ let q=db.from('stock_now').select('product_id,name,unit,balance').eq('place_id',lookup);
+ const value=term.replace(/[^\p{L}\p{N} '-]/gu,' ').replace(/\s+/g,' ').trim();
+ if(value)q=/^[A-Za-z]+-[\w-]+$/.test(value)?q.ilike('product_id',value+'%'):q.ilike('name','%'+value+'%');
+ const {data,error}=await q.order('name').order('product_id').range(offset,offset+25);
+ if(error||!data)throw Error();
+ if(rid!==requestID)return;
+ out.innerHTML=`<p>Updated at ${new Date().toLocaleTimeString('en-ZA',{timeZone:'Africa/Johannesburg'})} SAST · ${places[lookup]}</p>`+table(['Product','Code','#Balance','Unit'],data.slice(0,25).map(x=>[esc(x.name),esc(x.product_id),x.balance==null?'—':num(+x.balance),esc(x.unit)]))+`<div class="tools">${offset?'<button onclick="offset-=25;lookupStock()">Previous</button>':''}${data.length>25?'<button onclick="offset+=25;lookupStock()">Next</button>':''}</div>`
+ }catch{if(rid===requestID)out.textContent='No live data received. Check your stock account and refresh.'}
+}
+function productQuiz(){
+ return box('Confirm the 12 count lines',`<p>Review these lines before making any adjustments.</p>`+table(['Product','#Count','Check','Your answer'],D.checks.map((r,i)=>[esc(r[0]),num(r[1]),esc(r[3]),`<input maxlength="180" aria-label="${esc(r[0])} answer" placeholder="Still checking" value="${esc(S.answers?.[i])}" oninput="setAnswer(${i},this.value)">`])),'<button onclick="exportAnswers()">Export answers</button>')
+}
+function setAnswer(i,v){if(!section.admin)return;S.answers=S.answers||{};S.answers[i]=v;save()}
+function exportAnswers(){csv('Product_answers',[['Product','Count','Possible code','Check','Answer'],...D.checks.map((r,i)=>[...r,S.answers?.[i]||'Still checking'])])}
+function save(){if(!section.admin)return;if(problem){temporary=true;renderStatus();return}persistDraft(windowKey,S).catch(()=>{temporary=true;renderStatus()});renderStatus()}
+function renderStatus(){if(!section.admin){$('status').textContent='View only';return}$('status').textContent=temporary?'Session only • Export before closing':'Drafts saved on this device • No stock posted'}
+function backup(){download('Boma_drafts_'+day+'.json',JSON.stringify(S,null,2),'application/json')}
+
+
+
+const D=snapshot,embedded=drafts,$=elById;
+const pages=['Overview','Production planner','Bar counts','Departments','19 Dec count','Receipt review','Live balances'],icons=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M6 16h12v5H6zM6 16v-4a4 4 0 1 1 2-8 5 5 0 0 1 8 0 4 4 0 1 1 2 8v4','M5 5h14v16H5zM9 3h6v4H9zM8 12h8M8 16h8','M3 21h18M6 17v-6M12 17V3M18 17V7','M4 4h16v16H4zM7 12l3 3 7-7','M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8M8 12h6','M2 12h5l3-8 4 16 3-8h5'];
+let page=location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,windowKey=storageName,S=embedded||{bars:{},plans:[],fin:{}},temporary=problem;
+
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>n==null?'—':Number(n.toFixed(4)).toLocaleString('en-ZA',{maximumFractionDigits:4}),cash=n=>n==null?'—':'R'+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/,/g,'.'),sum=(xs,f=x=>x)=>xs.reduce((a,x)=>a+f(x),0),u=x=>[...new Set(x)],label=s=>`<span class="tag ${s=='Below'||s=='Confirm'?'red':s=='Above'||s=='Check'?'amber':s=='Booked'?'grey':''}">${esc(s)}</span>`;
+
+
+let timer;function say(s){$('toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('toast').textContent='',3500)}
+function download(name,txt,mime){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([txt],{type:mime}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1500)}
+
+function csv(name,rows){download(name+'.csv','\ufeff'+rows.map(row=>row.map(v=>'"'+(typeof v=='string'&&/^\s*[=+\-@]/.test(v)?"'":"")+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')}
+function table(head,body,klass=''){return `<div class="table"><table class="${klass}"><thead><tr>${head.map(x=>`<th class="${x.startsWith('#')?'num':''}">${x.replace(/^#/,'')}</th>`).join('')}</tr></thead><tbody>${body.map(row=>'<tr>'+row.map((x,i)=>`<td class="${head[i].startsWith('#')?'num':''}">${x??'—'}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${head.length}">No entries for this selection.</td></tr>`}</tbody></table></div>`}
+const heading=(i,p,extra='')=>`<div class="row"><h1>${pages[i]}</h1>${extra}</div><p>${p}</p>`,card=(l,n,h,i)=>`<button class="card" onclick="go(${i})"><small>${l} <span>↗︎</span></small><strong class="big">${n}</strong><p>${h}</p></button>`,
+box=(name,s,action='')=>`<section class="box"><div class="row"><h2>${name}</h2>${action}</div>${s}</section>`,datefield=()=>`<input aria-label="Business date" type="date" min="2026-12-18" value="${day}" onchange="if(this.value&&this.checkValidity()){day=this.value;edit=-1;draw()}else this.value=day">`;
+function go(i){edit=-1;page=i;filter='All';search='';cat='';focusOnly=false;draw();window.scrollTo(0,0)}
+function applyRole(){
+ if(section.admin)return;
+ document.querySelectorAll('[onclick^="backup("],[onclick^="carry("],[onclick^="updateBatch("],#batch button,#batch input:not(#qty),#batch select#mode').forEach(n=>{n.disabled=true;if(n.tagName==='BUTTON')n.hidden=true});
+ document.querySelectorAll('[oninput^="entry("],[oninput^="finEdit("],[oninput^="setAnswer("]').forEach(n=>{n.disabled=true;n.placeholder='—'});
+ const f=$('batch');if(f)f.onsubmit=e=>e.preventDefault();
+}
+function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button class="${i==page?'on':''}" onclick="go(${i})"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${s}</button>`).join('');$('view').innerHTML=[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3)compute();if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
+const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
+async function liveSummary(){
+ const b=$('liveSummary');if(!b||!db)return;
+ try{
+ const q=await db.from('movements').select('day,created_at').eq('void',false).order('created_at',{ascending:false}).limit(1);
+ if(q.error||!q.data?.length)throw Error();
+ const t=new Date(q.data[0].created_at).toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
+ b.textContent='Latest stock entry recorded '+t+' SAST';
+ }catch{b.textContent='Could not confirm the latest stock entry. Check Live stock.'}
+}
+function home(){let colors=['#347b5b','#ce623f','#d8ab57'];return '<div class="box row" style="margin-bottom:18px"><div><h2>Stock today</h2><p id="liveSummary">'+(db?'Checking the stock database…':'Saved reports only. Sign in with a stock account for live data.')+'</p></div><div class="tabs"><a class="primary" href="/stock/">Live stock</a><a href="/stock/db/">Stock database</a></div></div>'+heading(0,'The Boma Café Sandton · Saved review of 18–19 December 2026','<button class="primary" onclick="go(6)">Live balances →</button>')+`<div class="cards">${card('Recorded deliveries',cash(totalBuy),'18–19 Dec · '+D.buy.length+' delivery lines',3)}${card('Pending review',cash(pending),'Excludes the matching invoice',5)}${card('Count differences',counts[1]+counts[2]+' / 97','19 Dec · Main Storeroom',4)}</div>
+<div class="split">${box('Storeroom reconciliation',`<p>19 December physical count against updated book quantities</p><div class="track" style="height:18px;margin:23px 0 10px">${counts.map((v,i)=>`<i style="width:${100*v/97}%;background:${colors[i]}"></i>`).join('')}</div>${counts.map((v,i)=>`<div class="row item"><span><b style="color:${colors[i]}">●</b> &nbsp;${['Matched','Below book','Above book'][i]}</span><b>${v}</b></div>`).join('')}<p>12 additional lines need a product or unit check.</p>`,'<button class="plain" onclick="go(4)">Review →</button>')}
+${box('Deliveries by destination',`<p>18–19 December · Invoice values before credits</p>${[['storeroom','Main Storeroom'],['kitchen','Kitchen'],['main','Main Bar']].map(([k,n])=>{let a=sum(D.buy.filter(r=>r[2]==k),r=>r[5]);return `<div class="row" style="margin-top:19px"><span>${n}</span><b>${cash(a)}</b></div><div class="track"><i style="width:${a/totalBuy*100}%;background:#347b5b"></i></div>`}).join('')}<p>Separate expenses &nbsp; <b>${cash(sum(D.exp,x=>x.total))}</b></p>`,'<button class="plain" onclick="go(3)">Details →</button>')}</div>
+<div class="split">${box('Bar count sheets',['bus','bisou'].map(k=>`<div class="row item"><div><b>${k=='bus'?'Bus Bar':'Bisou'}</b><p>${D.bars.filter(x=>x.l==k).length} items · last count 17 Dec</p></div><button onclick="loc='${k}';go(2)">Open sheet</button></div>`).join(''))}
+${box('Kitchen production',`<p>Plan portions from 46 kitchen recipes. Check ingredients, record output and track waste.</p><div class="item row"><span>${S.plans.length} saved batches</span><button class="primary" onclick="go(1)">Plan a batch</button></div>`)}</div>
+<div class="notice">The 17 Dec sales import starts on 17 February. Daily profit and confirmed losses remain open until the correct till periods and costs are matched.</div>`}
+
+const dishes=u(D.kit.map(r=>r.d)),options=(ls,sel)=>ls.map(t=>`<option ${t==sel?'selected':''}>${esc(t)}</option>`).join('');
+let chosen=dishes[0],portions=1,mode='Daily',edit=-1;
+function plan(){let rows=S.plans.map((x,i)=>({...x,i})).filter(x=>x.day==day);return heading(1,'Plan portions, review the recipe and record each batch on its production date.',datefield())+
+box(edit<0?'New batch':'Edit batch',`<form id="batch" class="tools" onsubmit="record(event)">
+<label>Kitchen recipe<select id="dish" onchange="chosen=this.value;ingredients()">${options(dishes,chosen)}</select></label>
+<label>Planned portions<input id="qty" type="number" required min="1" step="1" value="${portions}" oninput="portions=Number(this.value);ingredients()"></label>
+<label>Use<select id="mode" onchange="mode=this.value;ingredients()">${options(['Daily','Event'],mode)}</select></label>
+<label>Prepared<input id="made" type="number" placeholder="Pending" min="0"></label><label>Wasted<input id="waste" type="number" min="0" placeholder="Pending"></label>
+<label>Note / waste reason<input id="note" maxlength="160" placeholder="Batch note"></label><button class="primary">${edit<0?'Add batch':'Save changes'}</button>${edit<0?'':'<button type="button" onclick="edit=-1;draw()">Cancel</button>'}</form><div id="ingredients"></div>`)+
+box('Batch log',`<p>${num(sum(rows,x=>x.planned))} planned portions · ${rows.length} batches on ${day}</p>`+table(['Dish','Use','#Plan','#Made','#Waste','#Usable','Note',''],rows.map(x=>[esc(x.dish),x.mode,x.planned,x.made,x.waste,x.made==null||x.waste==null?null:x.made-x.waste,esc(x.note),`<button onclick="updateBatch(${x.i})">Edit</button>`])),'<button onclick="exportPlan()">Export log</button>')+
+(rows.length?box('Ingredient totals',`<p>Daily and event quantities are kept separate. Buy the full amount for events.</p>`+table(['Use','Ingredient','#Required','Unit','Record'],rollup(rows).map(r=>r.map(esc)))):'')}
+function scaled(x,n){if(x.q!=null&&x.u&&x.u!='-')return [x.q*n,x.u];let m=String(x.m).trim().match(/^(\d+(?:\.\d+)?)\s*(g|ml|kg|litre|slices?)?$/i);return m?[Number(m[1])*n,m[2]?.toLowerCase()||'recipe units']:[null,x.m||'Check']}
+function rollup(rows){let map=new Map;for(let b of rows)for(let x of D.kit.filter(x=>x.d==b.dish)){let [q,u]=scaled(x,b.planned),k=JSON.stringify([b.mode,x.id||x.n,u]);if(!map.has(k))map.set(k,[b.mode,x.n,0,u,x.id||'Check']);map.get(k)[2]+=q??b.planned;if(q==null)map.get(k)[3]='× '+u}return [...map.values()].map(x=>[x[0],x[1],num(x[2]),x[3],x[4]])}
+function ingredients(){if(!$('ingredients'))return;let xs=D.kit.filter(x=>x.d==chosen),known=xs.filter(x=>x.c!=null&&x.q!=null);$('ingredients').innerHTML=(mode=='Event'?'<div class="notice">Buy all ingredients for this event. No storeroom stock is deducted.</div>':'')+table(['Ingredient','Per serving','#Batch quantity','#Known cost'],xs.map(x=>{let [q,w]=scaled(x,portions);return [esc(x.n)+`<small>${esc(x.id||'Check code')}</small>`,esc(x.m),q==null?esc(portions+' × '+w):num(q)+' '+esc(w),cash(x.q!=null&&x.c!=null?x.q*x.c*portions:null)]}))+`<p>Cost coverage · ${known.length} of ${xs.length} ingredients. ${known.length?'Known subtotal '+cash(sum(known,x=>x.c*x.q*portions))+'. ':''}${known.length<xs.length?'Full cost pending.':''} Recipe units follow the listed measure.</p>`}
+function val(i){let x=$(i).value;return x===''?null:Number(x)}
+function record(e){if(!section.admin)return;e.preventDefault();let made=val('made'),waste=val('waste'),note=$('note').value.trim();if(waste!=null&&(made==null||waste>made))return say('Enter prepared portions and check waste.');if(waste>0&&!note)return say('Give a reason for waste.');let b={day,dish:chosen,planned:portions,mode,made,waste,note};if(edit>=0)S.plans[edit]=b;else S.plans.push(b);edit=-1;save();draw();say('Batch saved locally')}
+function updateBatch(i){if(!section.admin)return;edit=i;let b=S.plans[i];chosen=b.dish;portions=b.planned;mode=b.mode;draw();for(let k of ['made','waste','note'])$(k).value=b[k]??'';window.scrollTo(0,0)}
+function exportPlan(){csv('Kitchen_batches',[['Day','Recipe','Plan','Use','Prepared','Waste','Note'],...S.plans.map(x=>Object.values(x))])}
+const fields=['Open','In','Out','Sold','Comp','Waste','Close','Reason'],barItems=()=>D.bars.filter(x=>x.l==loc),key=(x,d=day)=>[d,loc,x.id].join('/'),values=x=>S.bars[key(x)]||[],previous=()=>new Date(Date.parse(day+'T12:00Z')-86400000).toISOString().slice(0,10);
+function bars(){cat='';search='';return heading(2,'Count in the unit shown. Shots are 25 ml each. Main and Bus share a till. Use only verified Bus allocations.',datefield())+
+box(loc=='bus'?'Bus Bar':'Bisou',`<div class="tools"><input aria-label="Find product" placeholder="Find an item or code" oninput="search=this.value;barTable()"><select aria-label="Category" onchange="cat=this.value;barTable()"><option value="">All categories</option>${options(u(barItems().map(x=>x.g)).sort(),cat)}</select><button onclick="carry()">Use prior close</button><button onclick="exportBar()">Export sheet</button></div>
+<p class="muted">17 Dec is a reference only. Enter zero for confirmed none. Untouched fields stay pending. Record stock received under In and transfers issued under Out. Include SECURITY BLUE under Comp.</p><div id="barstats"></div><div id="barcosts"></div><div id="sheet"></div><p>Expected = opening + in − out − sold − comps − waste. Difference = close − expected. Each waste entry needs a reason.</p>`,
+`<div class="tabs">${['bus','bisou'].map((l,i)=>`<button class="${l==loc?'on':''}" onclick="loc='${l}';go(2)">${['Bus Bar','Bisou'][i]}</button>`).join('')}</div>`)}
+function calc(a){if(!Array.from({length:6},(_,i)=>a[i]).every(x=>Number.isFinite(x)&&x>=0))return [null,null];let b=+(a[0]+a[1]-a[2]-a[3]-a[4]-a[5]).toFixed(4);return [b,a[6]==null?null:+(a[6]-b).toFixed(4)]}
+function bstatus(x){let a=values(x),[b,v]=calc(a);return [num(b),v==null?'—':`<b class="${v?'bad':'success'}">${num(v)}</b>`,a[5]>0&&!a[7]?.trim()?label('Reason due'):v==null?'Pending':label(v||b<0?'Check':'Match')]}
+function barTable(){let xs=barItems().filter(x=>(!cat||cat==x.g)&&(x.n+' '+x.id).toLowerCase().includes(search.toLowerCase()));$('sheet').innerHTML=table(['Product','#17 Dec',...fields.slice(0,7),'#Expected','#Diff','Waste reason','Status'],xs.map(x=>{let a=values(x),[b,v,s]=bstatus(x);return [esc(x.n)+`<small>${esc(x.id)} · ${esc(x.u)}</small>`,num(x.q),...fields.slice(0,7).map((f,j)=>`<input aria-label="${esc(x.n)} ${f}" min="0" step="any" type="number" placeholder="–" value="${a[j]??''}" oninput="entry(this,'${x.id}',${j})">`),b,v,`<input class="reason" aria-label="${esc(x.n)} reason" placeholder="If wasted" maxlength="140" value="${esc(a[7])}" oninput="entry(this,'${x.id}',7)">`,s]}),'bargrid');stats();applyRole()}
+function stats(){$("barcosts").innerHTML=coststrip(loc);let xs=barItems(),complete=xs.filter(x=>calc(values(x))[1]!=null),due=xs.filter(x=>values(x)[5]>0&&!values(x)[7]?.trim());$('barstats').innerHTML=`<div class="row"><b>${complete.length} of ${xs.length} compared</b><span>${complete.filter(x=>calc(values(x))[1]!=0).length} differences · ${due.length} reasons due</span></div><div class="track"><i style="width:${100*complete.length/xs.length}%;background:#297055"></i></div>`}
+function entry(el,id,j){if(!section.admin)return;let x=barItems().find(x=>x.id==id),a=values(x);a[j]=j==7?el.value:el.value===''||!el.validity.valid?null:Number(el.value);S.bars[key(x)]=a;save();let cells=el.closest('tr').cells;[9,10,12].forEach((n,i)=>cells[n].innerHTML=bstatus(x)[i]);stats()}
+function carry(){if(!section.admin)return;let n=0;for(let x of barItems()){let p=previous()=='2026-12-17'?x.q:S.bars[key(x,previous())]?.[6],a=values(x);if(p!=null&&a[0]==null){a[0]=p;S.bars[key(x)]=a;n++}}save();barTable();say(n+' openings copied from '+previous()+'. Existing openings kept.')}
+function exportBar(){csv(loc+'_'+day,[['Day','Bar','Code','Item','Unit','17 Dec',...fields,'Expected','Difference','Unit cost','Waste cost','Review'],...barItems().map(x=>{let a=values(x);return [day,loc,x.id,x.n,x.u,x.q,...fields.map((_,j)=>a[j]),...calc(a),x.c,a[5]!=null&&x.c>0?+(a[5]*x.c).toFixed(2):null,a[5]>0&&!a[7]?.trim()?'Reason due':calc(a)[1]==null?'Incomplete':calc(a)[1]?'Check':'Match']})])}
+
+const places={storeroom:'Main Storeroom',main:'Main Bar',kitchen:'Kitchen',bus:'Bus Bar',bisou:'Bisou',back:'Back Stock',braai:'Braai Box'},deps=['Main + Bus','Kitchen','Bisou','Braai Box'],finCols=['Sales ex VAT','Cost sold','Comp cost','Waste cost','Other loss','Expenses'];
+function finance(){let purchased=D.buy.filter(r=>r[1]==day);return heading(3,'Daily department review · use one consistent cost basis and exclude VAT from revenue.',datefield())+
+box('Daily trading result',`<p>Enter verified totals for ${day}. Include stock issued free under Comp cost and exclude it from revenue. Use cost prices for losses. Keep waste separate from other confirmed losses.</p>`+
+table(['Department','#Deliveries',...finCols,'#Result','#Margin'],deps.map((n,i)=>{let rows=purchased.filter(r=>n=='Main + Bus'?['main','bus'].includes(r[2]):places[r[2]]==n),a=S.fin[day+'/'+i]||[];return [n,rows.length?cash(sum(rows,r=>r[5])):'—',...finCols.map((f,j)=>`<input type="number" min="0" step=".01" placeholder="–" aria-label="${n} ${f}" value="${a[j]??''}" oninput="finEdit(this,${i},${j})">`),`<b id="res${i}"></b>`,`<b id="margin${i}"></b>`]}))+
+`<p class="muted">Result = sales less cost of goods sold, comps, waste, other losses and allocated expenses. Enter a confirmed 0 where applicable. Exclude those same charges from cost sold to avoid counting twice. Deliveries are shown separately.</p><div id="finstatus" class="notice"></div>`,
+'<button onclick="exportFin()">Export day</button>')+
+barCosts()+box('Idealpos sales by group',`<p>17 Dec 06:00 – 19 Dec 06:00 · Two trading days · Item Sales(7).xlsx · Includes VAT</p>`+
+table(['Provisional allocation','Groups included','#Till total'],[...deps,'Unallocated'].map(n=>{let xs=D.sales.filter(x=>x[0]==n);return [n,xs.map(x=>esc(x[1])).join(', '),cash(sum(xs,x=>x[3]))]}).concat([['Total','Items including modifiers',cash(sum(D.sales,r=>r[3]))]]))+
+`<p>Category grouping only. The export carries zero cost prices. No daily split or profit is assumed. The long import starting 17 Feb is excluded here and remains in the database.</p>`)+
+box('Delivery register',`<p>18–19 Dec · Recorded invoice lines before empty-keg credits · ${cash(totalBuy)}</p>`+table(['Date','Destination','Item','Receipt','#Line','#Value'],D.buy.map(([id,dt,l,n,ref,v])=>[dt,places[l],esc(n),esc(ref),id,cash(v)])),'<button onclick="exportBuy()">Export register</button>')+
+box('Expenses awaiting allocation',table(['Date','Category','#Amount'],D.exp.map(x=>[x.day,esc(x.category),cash(x.total)]))+`<p>Recorded expenses are separate from purchases. Allocate them once when confirming the daily totals.</p>`)}
+function exportBuy(){csv('Deliveries_18-19_Dec',[['ID','Date','Location','Product','Supplier slip','Amount'],...D.buy])}
+function finEdit(el,i,j){if(!section.admin)return;let a=S.fin[day+'/'+i]||[];a[j]=el.value===''||!el.validity.valid?null:+el.value;S.fin[day+'/'+i]=a;save();compute()}
+function results(i){let a=S.fin[day+'/'+i]||[];let v=finCols.every((_,j)=>Number.isFinite(a[j]))?Math.round((a[0]-sum(a.slice(1)))*100)/100:null;return [v,v!=null&&a[0]>0?(100*v/a[0]).toFixed(1)+'%':'—']}
+function compute(){let done=0,total=0;deps.forEach((n,i)=>{let [v,m]=results(i);$('res'+i).textContent=v==null?'Pending':cash(v);$('margin'+i).textContent=m;if(v!=null){done++;total+=v}});$('finstatus').textContent=done==4?'Combined result from entered figures · '+cash(total):done+' of 4 complete. Combined result pending.'}
+function exportFin(){csv('Department_'+day,[['Day','Department',...finCols,'Result','Margin'],...deps.map((n,i)=>[day,n,...finCols.map((_,j)=>S.fin[day+'/'+i]?.[j]),...results(i)])])}
+const recHeads=['Code','Product','Group','Unit','Count','Original book','Updated book','Difference','Note'];
+function count(){filter="All";search="";return heading(4,'Main Storeroom · Physical count minus updated book quantity, in the same unit.',`<button onclick="csv('Count_19_Dec',[recHeads,...D.rec])">Export 97 lines</button>`)+
+`<div class="notice">Book balances reflect recorded transfers. Differences need dated issues and count times before corrections. No losses have been posted.</div>`+
+box('Comparable stock',`<div class="tools"><input placeholder="Product or code" aria-label="Product or code" oninput="search=this.value;countTable()"><select aria-label="Count status" onchange="filter=this.value;countTable()">${['All','Below','Above','Match','Changed'].map((t,i)=>`<option value="${t}">${t} (${[97,counts[1],counts[2],counts[0],8][i]})</option>`).join('')}</select></div><div id="comparison"></div>`)+
+productQuiz()+
+box('Source records',`<p>Boma_Stock_Reconciliation_19_Dec_2026.xlsx · Storeroom 19 Dec and Product checks. Original quantities retained for comparison. Updated values use the BOMA STOCK balances checked on 20 Dec. This comparison stays fixed when new movements are posted. No later Main Storeroom movement was found for 19–20 Dec.</p><p>Confirm count timing and pack quantities. Kegs follow the count sheet.</p>`+
+table(['Transfer ID','Date','Product','Destination','#Base units'],D.trans.filter(t=>D.rec.some(x=>x[0]==t.product_id&&x[5]!=x[6])).map(t=>[t.id,t.day,esc(t.product_id),places[t.to_place],num(+t.qty)])))}
+function countTable(){let xs=D.rec.filter(r=>(filter=='All'||filter==diff(r)||filter=='Changed'&&r[5]!=r[6])&&(r[0]+' '+r[1]).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Math.abs(b[7])-Math.abs(a[7]));$('comparison').innerHTML=table(['Product','Unit','#Physical','#Original book','#Updated book','#Difference','Status'],xs.map(r=>[esc(r[1])+'<small>'+esc(r[0])+'</small>'+(r[8]?'<p class="detail">'+esc(r[8])+'</p>':''),esc(r[3]),num(r[4]),num(r[5]),num(r[6]),(r[7]>0?'+':'')+num(r[7]),label(diff(r))]))}
+function receipts(){let ready=sum(D.held.filter(r=>r[6]=='Ready'),r=>r[5]);return heading(5,'18–19 Dec · Receipt exceptions and proposed destinations. Review only.',`<button onclick="csv('Receipt_review',[['Date','Supplier','Item','Qty','Destination','Amount','Status','Action'],...D.held])">Export review</button>`)+
+`<div class="cards">${card('Open balance',cash(pending),'Original review total '+cash(sum(D.held,r=>r[5]))+'',5)}${card('Ready for approval',cash(ready),'Included in the open balance',5)}${card('Details needed',cash(pending-ready),'Product, unit or destination',5)}</div>`+
+box('Receipt lines',table(['Slip','Product and quantity','Destination','#Amount','Status','Review'],D.held.map(([dt,s,n,q,l,v,t,a])=>[esc(s)+'<small>'+dt+'</small>',esc(n)+'<p class="detail">'+esc(q)+'</p>',esc(l),cash(v),label(t),esc(a)])))+
+box('Cross-check',`<p>Previously recorded items are excluded from the pending total. Card copies add no stock.</p><p>Sources · WhatsApp slip photos, 18 Dec booking review and BOMA STOCK movement and expense records checked on 20 Dec.</p>`)}
+function basket(location,date){
+ const rows=D.bars.filter(x=>x.l==location),cols=[1,3,4,5];
+ return cols.map(j=>{
+ let done=0,unknown=0,amt=0;
+ for(let r of rows){let q=S.bars[[date,location,r.id].join('/')]?.[j];if(q==null)continue;done++;if(q>0&&!(r.c>0)){unknown++;continue}amt+=q*r.c}
+ return {amt:done?amt:null,done,unknown,total:rows.length}
+ })
+}
+function coststrip(l){let a=basket(l,day);return '<div class="row" style="padding:12px 0">'+a.map((r,j)=>`<div><small>${['Received','Sold','Comps','Waste'][j]} at cost</small><h3>${cash(r.amt)}</h3><span class="detail">${r.done}/${r.total} entered${r.unknown?' · '+r.unknown+' unpriced':''}</span></div>`).join('')+'</div>'}
+function barCosts(){return box('Count sheet costs',`<p>${day} · Known subtotals from local bar entries, using product unit costs. Missing prices are excluded. Check coverage before using these values. Bus Bar is only part of the shared till.</p><div class="item"><b>Bus Bar</b>${coststrip('bus')}</div><div class="item"><b>Bisou</b>${coststrip('bisou')}</div>`)}
+
+draw()
+</script>
+<script>const elById=id=>document.getElementById(id), enc=new TextEncoder(), dec=new TextDecoder(), bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
+const scope='Boma Dashboard / 2026-12-20 / 3decdc907956470ad6c589d2a4d30258';
+let db=null,account=null,opened=false,loading=false,storeKey=null,rev=0;
+db=section?.db;
+const rawKey=async raw=>{
+ const base=await crypto.subtle.importKey('raw',raw,{name:'HMAC',hash:'SHA-256'},false,['sign']);
+ const k=await crypto.subtle.sign('HMAC',base,enc.encode(scope));
+ return crypto.subtle.importKey('raw',k,'AES-GCM',false,['decrypt','encrypt'])
+};
+async function unlockDashboard(raw,uid){
+ if(opened||loading)return;
+ loading=true;
+ try{
+ const res=await fetch('/stock/dashboard/');
+ if(!res.ok)throw Error('Dashboard unavailable');
+ const block=(await res.text()).match(/<script id="report"[^>]*>([A-Za-z0-9+\/=]+)<\/script>/);
+ if(!block)throw Error('Review unavailable');
+ const key=await rawKey(raw),buf=bytes(block[1]);
+ const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12),additionalData:enc.encode(scope)},key,buf.slice(12));
+ const snapshot=JSON.parse(dec.decode(plain));
+ let drafts=null,problem=false;
+ const storageName='boma-planning-20261220.'+(uid||'legacy');
+ try{let val=section.admin&&localStorage.getItem(storageName);if(val){const v=bytes(val);drafts=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:v.slice(0,12),additionalData:enc.encode(storageName)},key,v.slice(12))))}}catch{problem=true}
+ account=uid;storeKey=key;opened=true;
+ elById('access').remove();document.body.classList.remove('locked');
+ startDashboard(snapshot,drafts,storageName,problem);
+ }finally{loading=false;raw.fill(0)}
+}
+async function persistDraft(name,s){if(!section.admin)return;
+ const job=++rev,key=storeKey,iv=crypto.getRandomValues(new Uint8Array(12));
+ const cipher=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:enc.encode(name)},key,enc.encode(JSON.stringify(s))));
+ if(job!==rev)return;
+ let a=String.fromCharCode(...iv);
+ for(let i=0;i<cipher.length;i+=8192)a+=String.fromCharCode(...cipher.slice(i,i+8192));
+ localStorage.setItem(name,btoa(a))
+}
+
+if(section)unlockDashboard(section.raw(),section.uid).catch(()=>{
+ const info=elById('access');if(info)info.textContent='Could not open dashboard. Sign in again to retry.';
+});
+function startDashboard(snapshot,drafts,storageName,problem){
+window.reportState={snapshot,drafts,storageName,problem};const code=document.createElement("script");code.textContent=document.getElementById("dashboardCode").textContent;document.body.appendChild(code)}
+</script></body></html>

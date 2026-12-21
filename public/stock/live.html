@@ -1,0 +1,2222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta charset="utf-8">
+<title>Boma Live Stock</title>
+<meta name="claude:search" content="Live stock control page for a cafe: stock left per place, slips, expenses, waste, bookings and a buy list. Pick a date range or a Sunday to Saturday business week to add up till takings, purchases, expenses, waste and opening and closing stock, and download it as Excel. Looks like a printed stock sheet with an orange rule.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Printed stock sheet on screen: white paper, black type, logo orange only in the header rule; status colours do the highlighting. */
+:root {
+  --paper: #ffffff; --ink: #111111; --soft: #5b5550; --line: #d9d4cf; --band: #f5f3f1;
+  --flame: #e2581b;
+  --out: #b3261e; --out-bg: #fdecea; --low: #8a5300; --low-bg: #fff2d6; --chk-bg: #ececec; --in: #1d6b33;
+  --display: "Archivo", "Arial Narrow", Arial, sans-serif;
+  --body: "Inter", system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  color-scheme: light;
+}
+body { background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 15px; line-height: 1.45; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 48px; }
+header.top { padding-block: 18px 12px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+header.top img { width: 92px; height: auto; }
+header.top .ttl { flex: 1 1 220px; min-width: 0; }
+h1 { font-family: var(--display); font-weight: 800; font-size: 1.7rem; letter-spacing: .02em; margin: 0; text-transform: uppercase; line-height: 1.1; }
+.sub { color: var(--soft); font-size: .9rem; margin-top: 4px; }
+.upd { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
+
+nav.menu { border-top: 1px solid var(--ink); border-bottom: 4px solid var(--flame); display: flex; flex-wrap: wrap; }
+@media (max-width: 560px) { nav.menu a { padding: 10px 10px; font-size: .8rem; } }
+nav.menu a { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; font-size: .86rem; color: var(--ink); text-decoration: none; padding: 12px 16px; white-space: nowrap; border-bottom: 3px solid transparent; margin-bottom: 0; }
+nav.menu a:hover { background: var(--band); }
+nav.menu a[aria-current="page"] { background: var(--ink); color: var(--paper); border-bottom-color: var(--ink); }
+nav.menu a:focus-visible { outline: 3px solid var(--flame); outline-offset: -3px; }
+
+.search { margin-top: 18px; position: relative; }
+.lbl { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: .76rem; display: block; margin-bottom: 6px; }
+input[type=search], input[type=date], select { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 4px; padding: 8px 10px; box-sizing: border-box; max-width: 100%; }
+.search input { width: 100%; font-size: 1.05rem; padding: 12px 14px; border-width: 2px; }
+input:focus, select:focus { outline: 3px solid var(--flame); outline-offset: 1px; }
+.hits { position: absolute; left: 0; right: 0; top: 100%; z-index: 5; background: var(--paper); border: 2px solid var(--ink); border-top: 0; max-height: 320px; overflow-y: auto; }
+.hits button { display: flex; justify-content: space-between; gap: 12px; width: 100%; text-align: left; font: inherit; padding: 10px 14px; background: none; border: 0; border-bottom: 1px solid var(--line); cursor: pointer; color: var(--ink); }
+.hits button:hover, .hits button:focus { background: var(--band); outline: none; }
+.hits small { color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.card { border: 2px solid var(--ink); border-radius: 4px; margin-top: 18px; }
+.card .hd { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 14px 16px; border-bottom: 1px solid var(--ink); background: var(--band); }
+.card h2 { font-family: var(--display); font-size: 1.3rem; margin: 0; text-wrap: balance; }
+.card .meta { color: var(--soft); font-size: .88rem; }
+.btn { font: inherit; font-weight: 600; font-size: .9rem; background: var(--paper); border: 1px solid var(--ink); border-radius: 4px; padding: 7px 12px; cursor: pointer; color: var(--ink); }
+.btn:hover { background: var(--band); }
+.btn:disabled { opacity: .35; cursor: default; }
+.card .bd { padding: 4px 16px 16px; }
+h3 { font-family: var(--display); font-size: .82rem; text-transform: uppercase; letter-spacing: .07em; margin: 18px 0 6px; }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin-top: 22px; }
+.tile.all { grid-column: 1 / -1; }
+.tile { text-align: left; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 12px 14px; cursor: pointer; display: grid; gap: 6px; align-content: start; }
+.tile:hover { border-color: var(--ink); }
+.tile[aria-pressed="true"] { border: 2px solid var(--ink); padding: 11px 13px; background: var(--band); }
+.tile b { font-family: var(--display); font-size: 1.02rem; }
+.tile .nums { display: flex; align-items: flex-start; gap: 6px; flex-wrap: wrap; font-size: .82rem; font-variant-numeric: tabular-nums; }
+.tile .ok { color: var(--soft); font-size: .82rem; }
+
+.pill { display: inline-block; font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.pill.out { background: var(--out); color: #fff; }
+.pill.low { background: var(--low-bg); color: var(--low); border: 1px solid var(--low); }
+.pill.check { background: var(--chk-bg); color: var(--ink); border: 1px solid var(--ink); }
+.pill.none, .pill.blank { color: var(--soft); border: 1px dashed var(--soft); }
+.pill.nc, .pill.nf { background: var(--chk-bg); color: var(--ink); border: 1px dashed var(--ink); }
+.pill.ok { color: var(--soft); }
+
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 26px; border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
+.bar h2 { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 1.25rem; margin: 0; }
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--ink); border-radius: 4px; overflow: hidden; }
+.seg button { font: inherit; font-size: .88rem; font-weight: 600; background: var(--paper); color: var(--ink); border: 0; border-right: 1px solid var(--ink); padding: 7px 12px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.chips, .filters > .chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 100%; }
+.chips button { font: inherit; font-size: .88rem; font-weight: 600; background: var(--paper); color: var(--ink); border: 1px solid var(--ink); border-radius: 4px; padding: 7px 12px; cursor: pointer; }
+.chips button:hover { background: var(--band); }
+.chips button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+.filters { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin-top: 16px; }
+.filters > div { display: grid; gap: 4px; min-width: 0; }
+.check-l { font-size: .9rem; display: inline-flex; gap: 6px; align-items: center; }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 24px; margin-top: 14px; font-size: .92rem; }
+.facts b { font-variant-numeric: tabular-nums; }
+
+.tw { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { text-align: left; font-family: var(--display); font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; color: var(--soft); padding: 8px 8px 6px; border-bottom: 1px solid var(--ink); white-space: nowrap; }
+td { padding: 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+tr.cat td { background: var(--band); font-family: var(--display); font-weight: 700; font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; padding-block: 6px; border-bottom: 1px solid var(--ink); }
+tr.tot td { font-weight: 700; border-top: 2px solid var(--ink); border-bottom: 2px solid var(--ink); }
+tr.r { cursor: pointer; }
+tr.r:hover td { background: var(--band); }
+tr.r.out td:first-child { box-shadow: inset 4px 0 0 var(--out); }
+tr.r.low td:first-child { box-shadow: inset 4px 0 0 var(--low); }
+tr.r.check td:first-child { box-shadow: inset 4px 0 0 var(--ink); }
+td.left.out { color: var(--out); font-weight: 700; }
+td.left.check { font-weight: 700; }
+td.qin { color: var(--in); font-weight: 600; }
+td.qout { color: var(--out); font-weight: 600; }
+.sheet td, .sheet th { font-size: .88rem; padding: 6px 8px; }
+.nm { font-weight: 600; }
+.lnk { cursor: pointer; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.lnk:hover { text-decoration-color: var(--ink); }
+.sz, .d { color: var(--soft); font-size: .82rem; }
+.place-h { font-family: var(--display); font-weight: 800; font-size: 1.05rem; text-transform: uppercase; margin: 26px 0 4px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: baseline; }
+.place-h span { font-family: var(--body); font-weight: 500; text-transform: none; font-size: .86rem; color: var(--soft); }
+.fgrid { display: grid; align-items: start; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 10px; }
+.fcard { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; }
+.fcard .ft { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; border-bottom: 2px solid var(--flame); padding-bottom: 6px; margin-bottom: 6px; }
+.fcard .fr { display: flex; justify-content: space-between; gap: 8px; font-size: .86rem; padding: 2px 0; }
+.fcard .fr b, .fcard .ft b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fcard .fr.d { color: var(--soft); }
+.empty { color: var(--soft); padding: 14px 0; }
+.bk { border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; margin-top: 10px; }
+.bk .bt { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.bk .bt b { font-family: var(--display); font-size: 1.05rem; }
+.bk .bl { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .9rem; margin-top: 4px; }
+.bk .bl span { color: var(--soft); }
+.bk .bl span b { color: var(--ink); font-weight: 600; }
+.bk .bn { margin-top: 6px; font-size: .9rem; }
+.bk .bs { margin-top: 6px; font-size: .86rem; display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.bk .bs > span { overflow-wrap: anywhere; }
+.pill.conf { background: var(--band); color: var(--ink); border: 1px solid var(--ink); }
+.pill.pend { color: var(--low); border: 1px solid var(--low); }
+td.grp { font-weight: 700; background: var(--band); text-transform: uppercase; font-size: .8rem; letter-spacing: .05em; }
+details.slip { border: 1px solid var(--line); border-radius: 4px; margin-top: 10px; }
+details.slip[open] { border-color: var(--ink); }
+details.slip summary { cursor: pointer; padding: 10px 14px; display: grid; grid-template-columns: 6.5rem 1fr auto; gap: 4px 14px; align-items: baseline; list-style: none; }
+details.slip summary::-webkit-details-marker { display: none; }
+details.slip summary .amt { font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; }
+details.slip .bd { padding: 0 14px 12px; }
+.foot { margin-top: 34px; border-top: 1px solid var(--line); padding-top: 12px; color: var(--soft); font-size: .84rem; display: grid; gap: 4px; }
+button:focus-visible { outline: 3px solid var(--flame); outline-offset: 2px; }
+.gf { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin-top: 18px; }
+.gfc { border: 1px solid var(--ink); border-radius: 4px; padding: 4px 14px 14px; min-width: 0; }
+.gfc h3 { margin-top: 12px; }
+.gfst { display: flex; gap: 10px; align-items: flex-start; flex-wrap: wrap; margin-top: 10px; font-size: .9rem; }
+.thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.thumb { width: 44px; height: 56px; padding: 0; border: 1px solid var(--line); border-radius: 3px; background: var(--band); cursor: zoom-in; overflow: hidden; }
+.thumb:hover { border-color: var(--ink); }
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 12px; }
+.ph { display: grid; gap: 6px; align-content: start; text-align: left; font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--line); border-radius: 4px; padding: 6px; cursor: zoom-in; }
+.ph:hover { border-color: var(--ink); }
+.ph img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; background: var(--band); border-radius: 2px; display: block; }
+.ph .cap { font-size: .8rem; line-height: 1.3; }
+.lightbox { position: fixed; inset: 0; z-index: 50; background: rgba(17, 17, 17, .92); display: grid; grid-template-rows: auto 1fr; gap: 10px; padding: calc(12px + env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px)); }
+.lightbox img { max-width: 100%; max-height: 100%; margin: 0 auto; object-fit: contain; min-height: 0; }
+.lbtop { display: flex; justify-content: space-between; gap: 12px; align-items: center; color: #fff; }
+.lbcap { font-weight: 600; min-width: 0; }
+.buy { border: 2px solid var(--ink); border-radius: 4px; padding: 14px 16px; margin-top: 16px; display: grid; gap: 12px; }
+.buy { grid-template-columns: minmax(0,1fr); }
+.buy > *, .buy .filters > * { min-width: 0; }
+@media (max-width: 560px) { .buy .filters { grid-template-columns: 1fr 1fr; } }
+.buy .filters { margin-top: 0; }
+.buy input[type=text], .buy input[type=number], .addw input { font: inherit; color: var(--ink); background: var(--paper); border: 1px solid var(--ink); border-radius: 4px; padding: 8px 10px; box-sizing: border-box; max-width: 100%; }
+input.qty { width: 5.5rem; text-align: right; font-variant-numeric: tabular-nums; }
+.buysum { display: grid; gap: 2px; border-top: 1px solid var(--ink); padding-top: 10px; }
+.buysum .big { font-size: 1.15rem; }
+.buysum .big b { font-family: var(--display); font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+.buysum .over { color: var(--out); font-weight: 700; }
+.btn-dark { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.btn-dark:hover { background: #333; }
+.btn.added { color: var(--in); border-color: var(--in); }
+.btn.xs { padding: 4px 8px; font-size: .8rem; }
+a.btn { text-decoration: none; display: inline-block; }
+a.btn:not([href]) { opacity: .35; pointer-events: none; }
+.show-sm { display: none; }
+.xlw { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.xlrow { display: flex; gap: 8px; flex-wrap: wrap; }
+.xlmsg:empty { display: none; }
+.addw { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+#printSheet { display: none; }
+@media print {
+  body > *:not(#printSheet) { display: none !important; }
+  #printSheet { display: block; font-family: var(--body); color: #000; }
+  #printSheet .pshd { display: flex; gap: 16px; align-items: center; border-bottom: 3px solid var(--flame); padding-bottom: 8px; margin-bottom: 12px; }
+  #printSheet img { width: 90px; }
+  #printSheet h1 { margin: 0; font-size: 22px; }
+  #printSheet table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  #printSheet th, #printSheet td { border-bottom: 1px solid #999; padding: 4px 6px; text-align: left; }
+  #printSheet .num { text-align: right; }
+  #printSheet tr.tot td { font-weight: 700; border-top: 2px solid #000; }
+  #printSheet .sig { margin-top: 40px; font-size: 11px; }
+}
+@media (max-width: 560px) {
+  h1 { font-size: 1.3rem; }
+  header.top img { width: 70px; }
+  .hide-sm { display: none; }
+  .show-sm { display: block !important; }
+  .addw .sz { display: none; }
+  .addw input.qty { width: 64px; }
+  details.slip summary { grid-template-columns: 1fr auto; }
+  details.slip summary .sd { grid-column: 1 / -1; }
+}
+
+/* Stock sheets (14 Dec): one clear heading per place, aligned table, sticky header, closing column marked. */
+.wrap.wide { max-width: 1400px; }
+.shbar { display: flex; justify-content: space-between; align-items: center; gap: 10px 16px; flex-wrap: wrap; margin-top: 22px; }
+.shbar .chips { flex: 1 1 auto; }
+.shopts { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+.psec { margin-top: 26px; }
+.psec + .psec { margin-top: 46px; }
+.ptitle { display: flex; justify-content: space-between; align-items: flex-end; gap: 6px 16px; flex-wrap: wrap; border-bottom: 3px solid var(--ink); padding-bottom: 8px; }
+.ptitle h2 { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: 2rem; line-height: 1.05; letter-spacing: .02em; margin: 0; }
+.ptitle .pk { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: .72rem; color: var(--soft); display: block; margin-bottom: 4px; }
+.ptitle .pp { color: var(--soft); font-size: .9rem; }
+.ptitle .pp b { color: var(--ink); font-weight: 600; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); border: 1px solid var(--ink); border-top: 0; }
+.stats > div { padding: 8px 12px; border-right: 1px solid var(--line); }
+.stats > div:last-child { border-right: 0; }
+.stats small { display: block; font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; font-size: .66rem; color: var(--soft); }
+.stats b { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.stats .o b { color: var(--out); }
+.stats .l b { color: var(--low); }
+.sw { margin-top: 12px; }
+table.st { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; font-size: .84rem; }
+table.st th, table.st td { padding: 7px 8px; vertical-align: middle; white-space: nowrap; border-bottom: 1px solid var(--line); }
+table.st td + td, table.st th + th { border-left: 1px solid #ece8e4; }
+table.st thead th { position: sticky; top: 0; z-index: 2; background: var(--ink); color: var(--paper); font-size: .7rem; letter-spacing: .06em; border-bottom: 0; padding-block: 10px; }
+table.st thead th + th { border-left-color: #3a3a3a; }
+table.st th.num, table.st td.num { text-align: right; }
+table.st th.ctr, table.st td.ctr { text-align: center; }
+table.st td.it .itx { max-width: 235px; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { table.st td.it .itx { max-width: 150px; } }
+table.st td.it .nm { font-weight: 600; }
+table.st td.it .sz { margin-left: 6px; }
+table.st tbody tr.r.alt td { background: #f6f4f1; }
+table.st tbody tr.r.alt0 td { background: var(--paper); }
+table.st tbody tr.r:hover td { background: #efe9e3; }
+table.st td.cl, table.st th.cl { border-left: 2px solid var(--ink) !important; border-right: 2px solid var(--ink); }
+table.st td.cl { background: #f1efec !important; font-weight: 700; font-size: .92rem; }
+table.st thead th.cl { background: #2b2b2b; border-left-color: var(--ink) !important; }
+table.st tr.r td.cl.out { color: var(--out); }
+table.st tr.cat td { background: var(--band); color: var(--ink); font-family: var(--display); font-weight: 800; font-size: .82rem; letter-spacing: .08em; text-transform: uppercase; padding: 9px 10px; border-top: 1px solid var(--ink); border-bottom: 1px solid var(--ink); }
+table.st tr.tot td { font-weight: 700; font-size: .82rem; background: var(--paper); border-top: 0; border-bottom: 2px solid var(--ink); border-left: 0; }
+table.st tr.tot td.num { font-size: .9rem; }
+table.st tr.gt td { font-family: var(--display); font-weight: 800; text-transform: uppercase; font-size: .9rem; letter-spacing: .04em; background: var(--ink); color: var(--paper); border: 0; padding-block: 10px; }
+table.st tr.r td:first-child { box-shadow: none; border-left: 4px solid transparent; }
+table.st tr.r.out td:first-child { border-left-color: var(--out); }
+table.st tr.r.low td:first-child { border-left-color: var(--low); }
+table.st tr.r.check td:first-child { border-left-color: var(--ink); }
+table.st .dash { color: var(--soft); }
+table.st .pill { font-size: .68rem; letter-spacing: .03em; padding: 2px 8px; }
+.cnote { font-size: .86rem; margin-top: 10px; padding: 8px 12px; border-left: 4px solid var(--ink); background: var(--band); }
+.shnote { color: var(--soft); font-size: .82rem; margin-top: 8px; }
+.sw.scroll { overflow: auto; max-height: calc(100vh - 40px); border: 1px solid var(--line); }
+.sw.scroll table.st td.it, .sw.scroll table.st thead th:first-child { position: sticky; left: 0; z-index: 1; }
+.sw.scroll table.st thead th:first-child { z-index: 3; }
+.sw.scroll table.st td.it { box-shadow: 1px 0 0 var(--line); }
+@media (max-width: 560px) {
+  .ptitle h2 { font-size: 1.5rem; }
+  table.st { font-size: .8rem; }
+  table.st th, table.st td { padding: 6px 7px; }
+}
+/* Roster (read-only copy of the Staff register roster) */
+.rnav { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; }
+.rnav b { font-family: var(--display); font-size: 1.05rem; min-width: 12ch; text-align: center; }
+.rkey { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; font-size: .84rem; }
+.sh { display: inline-block; font-weight: 700; font-size: .78rem; padding: 2px 8px; border-radius: 4px; border: 1px solid; white-space: nowrap; }
+.sh.s-M { background: #fff7d6; border-color: #e5c766; color: #6b5200; }
+.sh.s-S { background: #e3ecf9; border-color: #9fb8df; color: #1f3f73; }
+.sh.s-F { background: #e6f4ea; border-color: #9fcdab; color: #1e6b34; }
+.sh.s-O { background: #efefef; border-color: #cfcfcf; color: #6a6a6a; font-weight: 500; }
+.rtoday .bd { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 4px 22px; }
+.rtoday .rs h3 { display: flex; gap: 8px; align-items: baseline; }
+.rtoday .rs h3 span { font-family: var(--body); text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--soft); }
+.rtoday .rl { font-size: .9rem; margin: 2px 0; }
+.rtoday .rl span { color: var(--soft); }
+table.ros { min-width: 640px; }
+table.ros th, table.ros td { text-align: center; padding: 6px 5px; }
+table.ros th:first-child, table.ros td:first-child { text-align: left; position: sticky; left: 0; background: var(--paper); z-index: 1; box-shadow: 1px 0 0 var(--line); min-width: 8.5rem; }
+table.ros tr.cat td:first-child { text-align: left; }
+table.ros tr.cat td:first-child span { font-family: var(--body); font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--soft); }
+table.ros tr.cat td:first-child { background: var(--band); }
+table.ros th.td, table.ros td.td { background: #fbe9df; }
+table.ros th.td { color: var(--ink); border-bottom: 3px solid var(--flame); }
+table.ros tr.tot td { font-weight: 700; }
+table.ros tr.tot td:first-child { background: var(--paper); }
+table.ros .nt { color: var(--flame); font-weight: 800; }
+.rnotes { margin-top: 10px; font-size: .88rem; }
+.rnotes div { margin: 2px 0; }
+
+#lock { min-height: 100vh; display: grid; place-items: center; padding: 24px max(16px, env(safe-area-inset-left, 0px)); box-sizing: border-box; }
+#lock form { width: 100%; max-width: 360px; display: grid; gap: 12px; text-align: center; }
+#lock img { width: 140px; margin: 0 auto 8px; }
+#lock h1 { font-size: 1.4rem; }
+#lock input[type=password] { font: inherit; font-size: 1.05rem; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 4px; width: 100%; box-sizing: border-box; }
+#lock button { font: inherit; font-weight: 700; font-size: 1rem; padding: 12px; background: var(--ink); color: var(--paper); border: 0; border-radius: 4px; cursor: pointer; }
+#lock .err { color: var(--out); font-weight: 600; min-height: 1.4em; }
+#lock label.rem { display: flex; gap: 8px; justify-content: center; align-items: center; color: var(--soft); font-size: .9rem; }
+</style>
+<style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+<link rel="stylesheet" href="/stock/site.css?v=stock-batch">
+<style>
+/* Keep the original stock-sheet colours independent of the shared dashboard theme. */
+#app #view table.st {
+  --paper: #ffffff; --ink: #111111; --soft: #5b5550; --line: #d9d4cf; --band: #f5f3f1;
+  color: var(--ink);
+}
+#app #view table.st thead th {
+  background: var(--ink);
+  color: var(--paper);
+  border-bottom-color: var(--ink);
+}
+#app #view table.st thead th.cl { background: #2b2b2b; }
+</style>
+<style>
+#lock { min-height: calc(100vh - 64px); }
+#lock .box { width: 100%; max-width: 360px; display: grid; gap: 12px; text-align: center; }
+#lock .lead { color: var(--soft); font-size: .92rem; margin: 0; }
+#lock input[type=email], #lock input[type=text] { font: inherit; font-size: 1.05rem; padding: 12px 14px; border: 2px solid var(--ink); border-radius: 4px; width: 100%; box-sizing: border-box; }
+#lock .err a { color: inherit; font-weight: 700; }
+</style>
+</head>
+<body>
+<script>
+const section=(()=>{try{return parent!==window&&parent.stockSection?.(window)}catch{return null}})();
+if(!section)location.replace('/stock/'+(location.hash||'#live'));
+else {
+ window.addEventListener('hashchange',()=>section.sync(location.hash.slice(1)));
+ document.addEventListener('click',e=>{
+   const a=e.target.closest('a[href]');if(!a||a.origin!==location.origin||a.getAttribute('href').startsWith('#'))return;
+   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard'}[a.pathname];
+   if(target){e.preventDefault();section.navigate(target)}
+ });
+}
+</script><div id="loading" role="status" style="padding:30px">Opening Live stock…</div>
+<div id="app" hidden>
+
+<div class="wrap">
+  <header class="top">
+    <img alt="The Boma Cafe" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWIAAAD+CAMAAAA3Uf/EAAAWfmNhQlgAABZ+anVtYgAAAB5qdW1kYzJwYQARABCAAACqADibcQNjMnBhAAAAFlhqdW1iAAAAR2p1bWRjMm1hABEAEIAAAKoAOJtxA3VybjpjMnBhOjgzN2FlNTA1LTkyZTQtNDI3NS1iODhjLTg1Njg3N2FkOGZjNwAAAAOTanVtYgAAAClqdW1kYzJhcwARABCAAACqADibcQNjMnBhLmFzc2VydGlvbnMAAAAAuGp1bWIAAABEanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5pbmdyZWRpZW50LnYzAAAAABhjMnNobGraiUBswJA/F8rHPPCRQAAAAGxjYm9yo2lkYzpmb3JtYXRpaW1hZ2UvcG5namluc3RhbmNlSUR4LHhtcDppaWQ6NjUzYzA1NjUtMjlmZi00ZGM4LWI5MjEtNDEyZWQ4ZDQ2YzJlbHJlbGF0aW9uc2hpcGhwYXJlbnRPZgAAAeJqdW1iAAAAQWp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuYWN0aW9ucy52MgAAAAAYYzJzaPPSg1SW0xsmrvbsgns0TBEAAAGZY2JvcqJnYWN0aW9uc4KiZmFjdGlvbmtjMnBhLm9wZW5lZGpwYXJhbWV0ZXJzoWtpbmdyZWRpZW50c4GiY3VybHgtc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5pbmdyZWRpZW50LnYzZGhhc2hYIIj8um53pPtQdxL2M5/DxMrFoTVlqwRcjOxnbBRk24YlpGZhY3Rpb254HWNvbS5hbnRocm9waWMuY2xhdWRlLnByb3ZpZGVkanBhcmFtZXRlcnOheB9jb20uYW50aHJvcGljLm9yaWdpbi1jb25maWRlbmNlZ3Vua25vd25rZGVzY3JpcHRpb254ZkNsYXVkZSBwcm92aWRlZCB0aGlzIGZpbGUgYXQgdGhlIHJlcXVlc3Qgb2YgYSB1c2VyIGFuZCBtYXkgaGF2ZSBjcmVhdGVkIG9yIG1vZGlmaWVkIHRoZSBmaWxlIGNvbnRlbnRzLm1zb2Z0d2FyZUFnZW50oWRuYW1lZkNsYXVkZXJhbGxBY3Rpb25zSW5jbHVkZWT1AAAAyGp1bWIAAABAanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5oYXNoLmRhdGEAAAAAGGMyc2hJpYjw5wehNU3Cj6p+qGrpAAAAgGNib3KlY2FsZ2ZzaGEyNTZjcGFkTQAAAAAAAAAAAAAAAABkaGFzaFgglowuwXcz/jXPMt+jkowfGpge90SgJs9BpsSOB4WLohNkbmFtZW5qdW1iZiBtYW5pZmVzdGpleGNsdXNpb25zgaJlc3RhcnQYIWZsZW5ndGgZFooAAAI+anVtYgAAACdqdW1kYzJjbAARABCAAACqADibcQNjMnBhLmNsYWltLnYyAAAAAg9jYm9ypWNhbGdmc2hhMjU2aXNpZ25hdHVyZXhNc2VsZiNqdW1iZj0vYzJwYS91cm46YzJwYTo4MzdhZTUwNS05MmU0LTQyNzUtYjg4Yy04NTY4NzdhZDhmYzcvYzJwYS5zaWduYXR1cmVqaW5zdGFuY2VJRHgseG1wOmlpZDo0MjdmZGZkNi0zZGVhLTQ0Y2YtYWRiZS01MzFiNzM2MTdlZjdyY3JlYXRlZF9hc3NlcnRpb25zg6JjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggiPy6bnek+1B3EvYzn8PEysWhNWWrBFyM7GdsFGTbhiWiY3VybHgqc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5hY3Rpb25zLnYyZGhhc2hYIBv6lkDjXCtsm1fd+cRIxLXHz8kmM0q/A8u3UacZXgMIomN1cmx4KXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaGFzaC5kYXRhZGhhc2hYIHYsMpJ3iB09plSH4W03BLbI/fDbX/D2V1KhZJsYkJw4dGNsYWltX2dlbmVyYXRvcl9pbmZvo2RuYW1lb0FudGhyb3BpYyBGaWxlc2d2ZXJzaW9uZTEuMC4wa3NwZWNWZXJzaW9uZTIuNC4wAAAQOGp1bWIAAAAoanVtZGMyY3MAEQAQgAAAqgA4m3EDYzJwYS5zaWduYXR1cmUAAAAQCGNib3LShFkCEqIBJhghWQIKMIICBjCCAY2gAwIBAgIUQOWgCu7COdC+uIP6BkIFPWdVEwAwCgYIKoZIzj0EAwMwSTEXMBUGA1UEChMOQW50aHJvcGljLCBQQkMxLjAsBgNVBAMTJUFudGhyb3BpYyBDb250ZW50IENyZWRlbnRpYWxzIFJvb3QgQ0EwHhcNMjYwODA3MTg0MzU2WhcNMjgwODA2MTk0MzU2WjBEMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEpMCcGA1UEAxMgQW50aHJvcGljIENsYXVkZSBDb250ZW50IFNpZ25pbmcwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASYegpry1AYBRTVNL1CpTlbROnY3dey+UrsF9C3phYrATN3ZHf93Mo8RQN0KOUuOn19P4oWNFWe5n2/She9N7eTo1gwVjAOBgNVHQ8BAf8EBAMCB4AwFQYDVR0lBA4wDAYKKwYBBAGD6F4CATAMBgNVHRMBAf8EAjAAMB8GA1UdIwQYMBaAFM5R4gSBTmRbI/jjxM+aPpzB11zCMAoGCCqGSM49BAMDA2cAMGQCMDFzHRSeAXrSy1WOzkbhPZ6Km2wGTmZ/2gK18k8BQGXyqz88Rdrz6CTX9flAnYNVxgIwcF9c3fVhqmJKpi+UhasNUMko69cyX6STPfta3Q8EjyzDjzoyrol46FP6VFHhvUcJoWNwYWRZDZ4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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">
+    <div class="ttl">
+      <h1>Live Stock</h1>
+      <div class="sub">The Boma Cafe Sandton &middot; Base report <span class="upd" id="upd"></span></div>
+    </div>
+  </header>
+  <nav class="menu" id="menu">
+    <a href="#overview" data-v="overview">Overview</a>
+    <a href="#sheets" data-v="sheets">Stock sheets</a>
+    <a href="#day" data-v="day">Day by day</a>
+    <a href="#range" data-v="range">Date range</a>
+    <a href="#movements" data-v="movements">Movements</a>
+    <a href="#slips" data-v="slips">Slips</a>
+    <a href="#expenses" data-v="expenses">Expenses</a>
+    <a href="#damages" data-v="damages">Waste &amp; damages</a>
+    <a href="#bookings" data-v="bookings">Bookings</a>
+    <a href="#equipment" data-v="equipment">Equipment</a>
+    <a href="#roster" data-v="roster">Roster</a>
+    <a href="#buy" data-v="buy">Buy list</a>
+  </nav>
+
+  <div class="search">
+    <label class="lbl" for="q">Find an item</label>
+    <input id="q" type="search" autocomplete="off" placeholder="Type a name, e.g. Jameson, Coke, chicken">
+    <div class="hits" id="hits" hidden></div>
+  </div>
+  <section id="detail" hidden></section>
+
+  <main id="view"></main>
+  <div class="foot" id="foot"></div>
+</div>
+
+</div>
+<div class="site-foot">Prepared by Christopher</div>
+<script>
+function boot(D) {
+
+
+const ORDER = {check: 0, out: 1, low: 2, nc: 3, nf: 4, blank: 5, none: 6, ok: 7};
+const LABEL = {out: "Out of stock", low: "Running low", check: "Check", none: "Nothing booked here", ok: "In stock", blank: "Counted 0", nc: "Not counted yet", nf: "Not found at count, still checking"};
+const PLACES = D.places.map(p => p.k);
+const S = {view: "overview", place: "ALL", show: "attn", sheet: PLACES[0], hideNil: true, day: null,
+           mPlace: "", mType: "", mFrom: "", mTo: "", mItem: ""};
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+const pill = (st) => el("span", "pill " + st, st === "ok" ? "OK" : LABEL[st]);
+const daysTxt = (d) => d == null ? "" : (d < 1 ? "under 1 day" : (d >= 30 ? "30+ days" : Math.floor(d) + " days"));
+const R = (x) => { if (x == null || x === "") return ""; const [a, b] = Math.abs(x).toFixed(2).split("."); return (x < 0 ? "-" : "") + "R" + a.replace(/\B(?=(\d{3})+(?!\d))/g, " ") + "." + b; };
+const dayName = (iso, long) => new Date(iso + "T12:00:00").toLocaleDateString("en-ZA", long ? {weekday: "long", day: "numeric", month: "long", year: "numeric"} : {weekday: "short", day: "numeric", month: "short"});
+const DAYS = [...new Set(D.moves.map(m => m.day))].sort().reverse();
+const TYPES = [...new Set(D.moves.map(m => m.w))].sort();
+
+function head(t, cols) { const h = t.createTHead().insertRow(); cols.forEach(([x, c]) => h.append(el("th", c || "", x))); }
+function cell(tr, txt, cls) { const td = tr.insertCell(); if (cls) td.className = cls; if (txt instanceof Node) td.append(txt); else td.textContent = txt == null ? "" : txt; return td; }
+function itemLink(name) { const s = el("span", "nm lnk", name); s.onclick = (e) => { e.stopPropagation(); showItem(name); }; return s; }
+function wrapT(t) { const w = el("div", "tw"); w.append(t); return w; }
+function select(id, opts, val, onchange) {
+  const s = el("select"); s.id = id;
+  for (const [v, t] of opts) { const o = el("option", null, t); o.value = v; if (v === val) o.selected = true; s.append(o); }
+  s.onchange = () => onchange(s.value); return s;
+}
+function field(label, ctrl) { const d = el("div"); const l = el("label", "lbl", label); l.htmlFor = ctrl.id; d.append(l, ctrl); return d; }
+function placeSeg(val, onpick, withAll) {
+  const g = el("div", "chips"); g.setAttribute("role", "group");
+  (withAll ? ["ALL"] : []).concat(PLACES).forEach(k => {
+    const b = el("button", null, k === "ALL" ? "All places" : k); b.type = "button";
+    b.setAttribute("aria-pressed", String(k === val)); b.onclick = () => onpick(k); g.append(b);
+  });
+  return g;
+}
+
+$("#upd").textContent = D.updated + (section.uid?' · Checking live entries…':' · Saved report only');
+
+/* ---------- Overview ---------- */
+function counts(k) {
+  const c = {out: 0, low: 0, check: 0, none: 0, ok: 0, blank: 0, nc: 0, nf: 0};
+  for (const it of Object.values(D.items)) for (const [pk, v] of Object.entries(it.p)) if (k === "ALL" || pk === k) c[v.st]++;
+  return c;
+}
+function rowsFor(p) {
+  const out = [];
+  for (const name of p.items) { const it = D.items[name]; const v = it && it.p[p.k]; if (v) out.push({cat: it.c, name, it, v}); }
+  return out;
+}
+function stockTable(rows, grouped) {
+  const hasCl = rows.some(r => r.v.cl !== undefined);
+  const pk = rows.length ? Object.keys(rows[0].it.p).find(k => rows[0].it.p[k] === rows[0].v) : null;
+  const cday = pk && D.closed && D.closed[pk] ? new Date(D.closed[pk] + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : "";
+  const hd = [["Item"], ["Counted 7 Dec", "num"], ["Left now", "num"]];
+  if (hasCl) hd.push(["Closing " + cday, "num"], ["Closing vs book", "num"]);
+  hd.push(["Days left", "num hide-sm"], ["Status"]);
+  const t = el("table"); head(t, hd);
+  const tb = t.createTBody(); let cat = null;
+  for (const r of rows) {
+    if (grouped && r.cat !== cat) { cat = r.cat; const tr = tb.insertRow(); tr.className = "cat"; const td = tr.insertCell(); td.colSpan = hd.length; td.textContent = cat; }
+    const tr = tb.insertRow(); tr.className = "r " + r.v.st; tr.tabIndex = 0;
+    const a = tr.insertCell(); a.append(el("div", "nm", r.name)); if (r.it.s) a.append(el("div", "sz", r.it.s));
+    if (r.v.w) a.append(el("div", "sz", r.v.w));
+    cell(tr, r.v.c || "", "num");
+    cell(tr, ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q, "num left " + r.v.st);
+    if (hasCl) { cell(tr, r.v.cl !== undefined ? r.v.cl : "", "num"); const dd = r.v.cd; cell(tr, dd === undefined || Math.abs(dd) < 0.005 ? "" : (dd > 0 ? "+" : "") + (Math.round(dd * 100) / 100), "num"); }
+    cell(tr, r.v.st === "low" || r.v.st === "ok" ? daysTxt(r.v.d) : "", "num hide-sm");
+    cell(tr, pill(r.v.st));
+    tr.onclick = () => showItem(r.name); tr.onkeydown = (e) => { if (e.key === "Enter") showItem(r.name); };
+  }
+  return wrapT(t);
+}
+function vOverview(box) {
+  const tiles = el("div", "tiles"); box.append(tiles);
+  [{k: "ALL", name: "All places"}].concat(PLACES.map(k => ({k, name: k}))).forEach(p => {
+    const c = counts(p.k);
+    const b = el("button", p.k === "ALL" ? "tile all" : "tile"); b.setAttribute("aria-pressed", String(S.place === p.k));
+    b.append(el("b", null, p.name));
+    const n = el("div", "nums");
+    if (c.out) n.append(el("span", "pill out", c.out + " out"));
+    if (c.low) n.append(el("span", "pill low", c.low + " low"));
+    if (c.check) n.append(el("span", "pill check", c.check + " check"));
+    if (!c.out && !c.low && !c.check) n.append(el("span", "ok", "Nothing to flag"));
+    b.append(n); b.onclick = () => { S.place = p.k; render(); }; tiles.append(b);
+  });
+  const bar = el("div", "bar"); box.append(bar);
+  bar.append(el("h2", null, (S.show === "attn" ? "Needs attention today" : "All stock") + (S.place === "ALL" ? "" : " · " + S.place)));
+  const seg = el("div", "seg");
+  [["attn", "Out & running low"], ["all", "All stock"]].forEach(([k, t]) => { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(S.show === k)); b.onclick = () => { S.show = k; render(); }; seg.append(b); });
+  bar.append(seg);
+  bar.append(xlButton("Download Excel", xlFull));
+  const ps = S.place === "ALL" ? D.places : D.places.filter(p => p.k === S.place);
+  for (const p of ps) {
+    const rows = rowsFor(p);
+    box.append(el("div", "place-h", p.name));
+    if (S.show === "attn") {
+      const flag = rows.filter(r => ["out", "low", "check"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name));
+      box.append(flag.length ? stockTable(flag, false) : el("div", "empty", "Nothing out of stock or running low."));
+      for (const [sts, txt] of [[["nc"], " not counted at the stock take (book figure shown, please count)"], [["nf"], " not found at the stock take (still checking)"], [["blank", "none"], " counted 0 (dash or blank on the sheet) and nothing booked since"]]) {
+        const grp = rows.filter(r => sts.includes(r.v.st));
+        if (!grp.length) continue;
+        const det = el("details"); det.style.marginTop = "8px";
+        det.append(el("summary", "sz", grp.length + " item" + (grp.length > 1 ? "s" : "") + txt));
+        det.append(stockTable(grp, false)); box.append(det);
+      }
+    } else box.append(stockTable(rows, true));
+  }
+}
+
+/* ---------- Stock sheets ---------- */
+function vSheets(box) {
+  const all = S.sheet === "ALL";
+  const p = all ? null : (D.places.find(x => x.k === S.sheet) || D.places[0]);
+  const top = el("div", "shbar"); box.append(top);
+  const g = el("div", "chips"); g.setAttribute("role", "group");
+  PLACES.concat(["ALL"]).forEach(k => {
+    const b = el("button", null, k === "ALL" ? "All places" : k); b.type = "button";
+    b.setAttribute("aria-pressed", String(k === (all ? "ALL" : p.k))); b.onclick = () => { S.sheet = k; render(); }; g.append(b);
+  });
+  top.append(g);
+  const xw = el("div", "xlrow"); top.append(xw);
+  if (!all) xw.append(xlButton("This place (Excel)", () => ["Boma " + p.k + " Stock " + fileDay() + ".xlsx", [xlPlace(p, !S.hideNil)]]));
+  xw.append(xlButton("All places (Excel)", xlFull));
+  const o = el("div", "shopts"); box.append(o);
+  const lab = el("label", "check-l"); const cb = el("input"); cb.type = "checkbox"; cb.id = "hideNil"; cb.checked = S.hideNil;
+  cb.onchange = () => { S.hideNil = cb.checked; render(); }; lab.append(cb, document.createTextNode("Hide items with no stock since the count")); o.append(lab);
+  (all ? D.places : [p]).forEach(pl => box.append(placeSheet(pl)));
+  box.append(el("div", "shnote", "Opening = the " + D.since + " stock take. Closing = Opening + Received − Sold − Other out. Cost and selling prices are per unit (per tot for spirits, per glass for wine, per stick for loose cigarettes). Value = closing × cost."));
+}
+/* Table wider than the screen: scroll inside its own box (header + item names stay put); otherwise the header sticks to the window. */
+function fitSheet(w) { const t = w.firstChild; w.classList.remove("scroll"); t.style.width = "auto"; const need = t.offsetWidth; t.style.width = ""; if (need > w.clientWidth) w.classList.add("scroll"); }
+window.addEventListener("resize", () => document.querySelectorAll(".sw").forEach(fitSheet));
+const SHORT_ST = {out: "Out", low: "Low", check: "Check", blank: "Counted 0", nc: "Not counted", nf: "Not found"};
+function shortPill(st) { const x = pill(st); if (SHORT_ST[st]) { x.textContent = SHORT_ST[st]; x.title = LABEL[st]; } return x; }
+function placeSheet(p) {
+  const sec = el("section", "psec");
+  let rows = rowsFor(p); if (S.hideNil) rows = rows.filter(r => !["none", "blank"].includes(r.v.st));
+  const c = counts(p.k); const total = rows.reduce((a, r) => a + (r.v.v || 0), 0);
+  const noPrice = rows.filter(r => r.v.st !== "none" && r.v.st !== "out" && !r.it.co).length;
+  const ti = el("div", "ptitle"); sec.append(ti);
+  const h = el("div"); h.append(el("span", "pk", "Stock sheet")); h.append(el("h2", null, p.name)); ti.append(h);
+  const pp = el("div", "pp"); pp.append(document.createTextNode("From the count on ")); pp.append(el("b", null, D.since)); pp.append(document.createTextNode(" to ")); pp.append(el("b", null, D.updated)); ti.append(pp);
+  const st = el("div", "stats"); sec.append(st);
+  const stat = (t, v, cls) => { const d = el("div", cls || ""); d.append(el("small", null, t), el("b", null, v)); st.append(d); };
+  stat("Items", String(rows.length)); stat("Stock value at cost", R(total)); stat("Out of stock", String(c.out), c.out ? "o" : "");
+  stat("Running low", String(c.low), c.low ? "l" : ""); if (c.check) stat("Check", String(c.check)); stat("No cost price", String(noPrice));
+  const cday = (D.since || "").replace(/ \d{4}$/, "");
+  /* Later counts are booked as "Count correction" lines (14 Dec count = corrections dated 13 Dec), so Closing already holds them. */
+  const cc = D.moves.filter(m => m.w === "Count correction" && (m.f === p.k || m.to === p.k)).map(m => m.day).sort();
+  const lastC = cc.length ? cc[cc.length - 1] : "";
+  const ln = el("div", "cnote");
+  ln.append(el("b", null, "Opening"), document.createTextNode(" and "), el("b", null, "Stock take " + cday), document.createTextNode(" are from the " + cday + " stock take. "), el("b", null, "Closing"), document.createTextNode(" is the stock now"));
+  if (lastC) { const nx = new Date(lastC + "T12:00:00"); nx.setDate(nx.getDate() + 1); ln.append(document.createTextNode(" and already includes the " + nx.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + " count")); }
+  ln.append(document.createTextNode(".")); sec.append(ln);
+  const cols = [["Item"], ["Unit", "hide-sm"], ["Opening", "num"], ["Received", "num"], ["Sold", "num hide-sm"], ["Other out", "num"], ["Closing", "num cl"],
+    ["Cost", "num hide-sm"], ["Selling", "num hide-sm"], ["Value", "num"], ["Status", "hide-sm"], ["Stock take " + cday, "num hide-sm"]];
+  const t = el("table", "st"); head(t, cols);
+  const tb = t.createTBody(); let cat = null, sub = 0, n = 0;
+  const totRow = (label, val, cls) => { const tr = tb.insertRow(); tr.className = cls; const x = tr.insertCell(); x.colSpan = 9; x.textContent = label; const y = tr.insertCell(); y.className = "num"; y.textContent = R(val); const z = tr.insertCell(); z.colSpan = 2; z.className = "hide-sm"; };
+  rows.forEach((r, i) => {
+    if (r.cat !== cat) { cat = r.cat; sub = 0; n = 0; const tr = tb.insertRow(); tr.className = "cat"; const td = tr.insertCell(); td.colSpan = cols.length; td.textContent = cat; }
+    sub += r.v.v || 0; n++;
+    const tr = tb.insertRow(); tr.className = "r " + r.v.st + (n % 2 ? " alt0" : " alt"); tr.tabIndex = 0;
+    const a = tr.insertCell(); a.className = "it"; a.title = r.name + (r.it.s ? " " + r.it.s : "");
+    const ax = el("div", "itx"); a.append(ax); ax.append(el("span", "nm", r.name)); if (r.it.s) ax.append(el("span", "sz", r.it.s));
+    cell(tr, r.it.u, "hide-sm"); cell(tr, r.v.o || "0", "num"); cell(tr, r.v.i || "0", "num");
+    cell(tr, r.v.so || "0", "num hide-sm"); cell(tr, r.v.ot || "0", "num"); cell(tr, ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q, "num cl " + r.v.st);
+    cell(tr, r.it.co ? R(r.it.co) : "—", "num hide-sm" + (r.it.co ? "" : " dash")); cell(tr, r.it.se ? R(r.it.se) : "—", "num hide-sm" + (r.it.se ? "" : " dash"));
+    cell(tr, r.v.v ? R(r.v.v) : "", "num"); cell(tr, r.v.st === "ok" || r.v.st === "none" ? "" : shortPill(r.v.st), "hide-sm"); cell(tr, r.v.c || "", "num hide-sm");
+    tr.onclick = () => showItem(r.name); tr.onkeydown = (e) => { if (e.key === "Enter") showItem(r.name); };
+    const next = rows[i + 1]; if (!next || next.cat !== cat) totRow("Total " + cat, sub, "tot");
+  });
+  totRow(p.name + " total (stock value at cost)", total, "gt");
+  const w = el("div", "sw"); w.append(t); sec.append(w);
+  requestAnimationFrame(() => fitSheet(w));
+  return sec;
+}
+
+/* ---------- Day by day ---------- */
+function vDay(box) {
+  if (!S.day || !DAYS.includes(S.day)) S.day = DAYS[0];
+  const i = DAYS.indexOf(S.day);
+  const bar = el("div", "bar"); box.append(bar);
+  bar.append(el("h2", null, dayName(S.day, true)));
+  const nav = el("div", "filters"); nav.style.marginTop = "0";
+  const prev = el("button", "btn", "← Day before"); prev.disabled = i >= DAYS.length - 1; prev.onclick = () => { S.day = DAYS[i + 1]; render(); };
+  const next = el("button", "btn", "Next day →"); next.disabled = i <= 0; next.onclick = () => { S.day = DAYS[i - 1]; render(); };
+  const sel = select("daySel", DAYS.map(d => [d, dayName(d)]), S.day, (v) => { S.day = v; render(); });
+  nav.append(prev, sel, next); bar.append(nav);
+  const ms = D.moves.filter(m => m.day === S.day).slice().reverse();
+  nav.append(xlButton("Download Excel", () => ["Boma Bookings " + S.day + ".xlsx", [xlMoves(ms, "Bookings · " + dayName(S.day, true))]]));
+  const facts = el("div", "facts"); box.append(facts);
+  const fact = (t, v) => { const s = el("span", null, t + " "); s.append(el("b", null, v)); facts.append(s); };
+  fact("Lines booked", String(ms.length));
+  TYPES.forEach(t => { const n = ms.filter(m => m.w === t).length; if (n) fact(t, String(n)); });
+  const sl = D.slips.filter(s => s.day === S.day);
+  if (sl.length) fact("Slips", sl.length + " (" + R(sl.reduce((a, s) => a + (s.total || 0), 0)) + ")");
+  for (const k of PLACES) {
+    const mine = ms.filter(m => m.f === k || m.to === k);
+    if (!mine.length) continue;
+    const ins = mine.filter(m => m.to === k).length, outs = mine.length - ins;
+    const h = el("div", "place-h", (D.places.find(p => p.k === k) || {}).name || k); h.append(el("span", null, ins + " in · " + outs + " out")); box.append(h);
+    const t = el("table");
+    head(t, [["Time"], ["Item"], ["In", "num"], ["Out", "num"], ["From / to"], ["Details", "hide-sm"], ["By", "hide-sm"]]);
+    const tb = t.createTBody();
+    for (const m of mine) {
+      const tr = tb.insertRow(); const isIn = m.to === k;
+      cell(tr, m.t || "—"); const a = cell(tr, itemLink(m.i)); if (m.w !== "Transfer" && m.w !== "Delivery") a.append(el("div", "d", m.w));
+      cell(tr, isIn ? m.q : "", "num qin"); cell(tr, isIn ? "" : m.q, "num qout");
+      cell(tr, isIn ? (m.f ? "From " + m.f : m.w) : (m.to ? "To " + m.to : m.w));
+      cell(tr, m.d, "hide-sm d"); cell(tr, m.by, "hide-sm");
+    }
+    box.append(wrapT(t));
+  }
+  if (!ms.length) box.append(el("div", "empty", "Nothing booked on this day."));
+}
+
+/* ---------- Movements ---------- */
+function vMoves(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Movements"));
+  let shown = D.moves;
+  bar.append(xlButton("Download Excel", () => ["Boma Movements " + fileDay() + ".xlsx", [xlMoves(shown, "Movements" + (S.mPlace ? " · " + S.mPlace : "") + (S.mType ? " · " + S.mType : "") + (S.mFrom || S.mTo ? " · " + (S.mFrom || "start") + " to " + (S.mTo || "today") : ""))].concat(D.tillSales && !S.mType ? [xlSales()] : [])]));
+  const f = el("div", "filters"); box.append(f);
+  f.append(field("Place", select("mPlace", [["", "All places"]].concat(PLACES.map(k => [k, k])), S.mPlace, (v) => { S.mPlace = v; render(); })));
+  f.append(field("Type", select("mType", [["", "All types"]].concat(TYPES.map(t => [t, t])), S.mType, (v) => { S.mType = v; render(); })));
+  const mk = (id, key) => { const i = el("input"); i.type = "date"; i.id = id; i.value = S[key]; i.min = DAYS[DAYS.length - 1]; i.max = DAYS[0]; i.onchange = () => { S[key] = i.value; render(); }; return i; };
+  f.append(field("From", mk("mFrom", "mFrom")), field("To", mk("mTo", "mTo")));
+  const it = el("input"); it.type = "search"; it.id = "mItem"; it.placeholder = "Item name"; it.value = S.mItem;
+  it.oninput = () => { S.mItem = it.value; drawRows(); };
+  f.append(field("Item", it));
+  const clr = el("button", "btn", "Clear filters"); clr.onclick = () => { Object.assign(S, {mPlace: "", mType: "", mFrom: "", mTo: "", mItem: ""}); render(); }; f.append(clr);
+  const info = el("div", "facts"); box.append(info);
+  const holder = el("div"); box.append(holder);
+  function drawRows() {
+    const words = S.mItem.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const ms = D.moves.filter(m => (!S.mPlace || m.f === S.mPlace || m.to === S.mPlace) && (!S.mType || m.w === S.mType)
+      && (!S.mFrom || m.day >= S.mFrom) && (!S.mTo || m.day <= S.mTo) && words.every(w => m.i.toLowerCase().includes(w)));
+    shown = ms;
+    info.textContent = ""; const s = el("span", null, "Showing "); s.append(el("b", null, String(ms.length))); s.append(document.createTextNode(" of " + D.moves.length + " lines, newest first")); info.append(s);
+    holder.textContent = "";
+    if (!ms.length) { holder.append(el("div", "empty", "No movements match these filters.")); return; }
+    const t = el("table");
+    head(t, [["Date"], ["Item"], ["What"], ["From"], ["To"], ["Qty", "num"], ["By", "hide-sm"], ["Details", "hide-sm"]]);
+    const tb = t.createTBody();
+    for (const m of ms) {
+      const tr = tb.insertRow();
+      const c0 = cell(tr, dayName(m.day) + (m.t ? " " + m.t : "")); c0.style.whiteSpace = "nowrap";
+      cell(tr, itemLink(m.i)); cell(tr, m.w); cell(tr, m.f); cell(tr, m.to); cell(tr, m.q, "num");
+      cell(tr, m.by, "hide-sm"); cell(tr, m.d, "hide-sm d");
+    }
+    holder.append(wrapT(t));
+  }
+  drawRows();
+}
+
+/* ---------- Photos ---------- */
+const PHOTOS = D.photos || [];
+const liveSlipPrefix = "live-receipt:";
+const liveSlipFiles = new Map();
+let liveSlipState = "new";
+let liveSlipPhotos = [];
+async function readLiveSlipPhoto(id) {
+  if (!/^live-receipt:[a-f0-9]{64}$/.test(id) || !SB) throw new Error("Invalid receipt");
+  if (!liveSlipFiles.has(id)) {
+    const request = (async () => {
+      const r = await SB.from("boma_slip_files").select("image_bytes").eq("id", id.slice(liveSlipPrefix.length)).single();
+      const hex = r.data?.image_bytes;
+      if (r.error || typeof hex !== "string" || !/^\\x(?:[0-9a-f]{2})+$/i.test(hex) || hex.length > 5000002) {
+        throw r.error || new Error("Receipt image unavailable");
+      }
+      const bytes = new Uint8Array((hex.length - 2) / 2);
+      for (let i = 0; i < bytes.length; i++) bytes[i] = parseInt(hex.slice(2 + i * 2, 4 + i * 2), 16);
+      return URL.createObjectURL(new Blob([bytes], {type:"image/jpeg"}));
+    })();
+    liveSlipFiles.set(id, request);
+    request.catch(() => liveSlipFiles.delete(id));
+  }
+  return liveSlipFiles.get(id);
+}
+async function loadLiveSlipPhotos() {
+  if (liveSlipState !== "new") return;
+  liveSlipState = "loading";
+  try {
+    const {data: auth} = SB ? await SB.auth.getSession() : {data: null};
+    if (!auth?.session) { liveSlipState = "login"; return; }
+    const r = await SB.from("boma_slip_files").select("id,receipt_day,label,amount_zar").order("receipt_day",{ascending:false}).order("id").limit(150);
+    if (r.error) throw r.error;
+    liveSlipPhotos = (r.data || []).map(p => ({id:liveSlipPrefix + p.id, day:p.receipt_day, k:"slip", pl:"", cap:p.label+" · "+R(Number(p.amount_zar))}));
+    liveSlipState = "ready";
+  } catch (err) { liveSlipState = "unavailable"; }
+  finally { if (S.view === "slips") render(); }
+}
+const photoURL = (id) => typeof id === "string" && id.startsWith(liveSlipPrefix) ? readLiveSlipPhoto(id)
+  : (window.PHOTO_URL ? window.PHOTO_URL(id) : Promise.resolve("p/" + id + ".jpg"));
+const lazy = ("IntersectionObserver" in window) ? new IntersectionObserver((es) => es.forEach(e => {
+  if (!e.isIntersecting) return; lazy.unobserve(e.target); loadImg(e.target);
+}), {rootMargin: "300px"}) : null;
+function loadImg(img) { photoURL(img.dataset.id).then(u => { img.src = u; }).catch(() => { img.alt = "Photo could not load"; }); }
+function photoGrid(list) {
+  const g = el("div", "photos");
+  for (const p of list) {
+    const b = el("button", "ph"); b.type = "button";
+    const img = el("img"); img.alt = p.cap; img.dataset.id = p.id; img.loading = "lazy";
+    b.append(img, el("span", "cap", (p.pl ? p.pl + ": " : "") + p.cap));
+    b.onclick = () => openPhoto(p);
+    g.append(b); if (lazy) lazy.observe(img); else loadImg(img);
+  }
+  return g;
+}
+function openPhoto(p) {
+  const ov = el("div", "lightbox"); ov.setAttribute("role", "dialog"); ov.setAttribute("aria-label", p.cap);
+  const img = el("img"); img.alt = p.cap; photoURL(p.id).then(u => { img.src = u; }).catch(() => { img.alt = "Photo could not load"; });
+  const cap = el("div", "lbcap", dayName(p.day) + " · " + (p.pl ? p.pl + ": " : "") + p.cap);
+  const x = el("button", "btn", "Close"); x.type = "button";
+  const close = () => { ov.remove(); document.removeEventListener("keydown", esc); };
+  const esc = (e) => { if (e.key === "Escape") close(); };
+  x.onclick = close; ov.onclick = (e) => { if (e.target === ov) close(); };
+  document.addEventListener("keydown", esc);
+  const top = el("div", "lbtop"); top.append(cap, x);
+  ov.append(top, img); document.body.append(ov); x.focus();
+}
+
+/* ---------- Slips ---------- */
+function vSlips(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Slips"));
+  bar.append(xlButton("Download Excel", () => ["Boma Slips " + fileDay() + ".xlsx", [xlSlips()]]));
+  const facts = el("div", "facts"); box.append(facts);
+  loadLiveSlipPhotos();
+  if (liveSlipState === "loading") box.append(el("p", "d", "Checking for recent slip uploads…"));
+  if (liveSlipState === "login") box.append(el("p", "d", "Sign in with a stock account to see new uploads."));
+  if (liveSlipState === "unavailable") box.append(el("p", "d", "Recent uploads are unavailable. Previously saved slips are shown below."));
+  if (liveSlipPhotos.length) {
+    box.append(el("h3", null, "Recent uploaded receipts (" + liveSlipPhotos.length + ")"));
+    box.append(el("p", "d", "Supporting images only. Uploading a photo does not book a purchase or expense."));
+    for (const day of [...new Set(liveSlipPhotos.map(p => p.day))]) {
+      box.append(el("div", "place-h", dayName(day, true)), photoGrid(liveSlipPhotos.filter(p => p.day === day)));
+    }
+  }
+  const sp = PHOTOS.filter(p => p.k === "slip");
+  const s1 = el("span", null, "Slips "); s1.append(el("b", null, String(D.slips.length))); facts.append(s1);
+  const s2 = el("span", null, "Total "); s2.append(el("b", null, R(D.slips.reduce((a, s) => a + (s.total || 0), 0)))); facts.append(s2);
+  const s3 = el("span", null, "Slip photos "); s3.append(el("b", null, String(sp.length))); facts.append(s3);
+  const days = [...new Set(D.slips.map(s => s.day).concat(sp.map(p => p.day)))].filter(Boolean).sort().reverse();
+  for (const day of days) {
+    box.append(el("div", "place-h", dayName(day, true)));
+    const ph = sp.filter(p => p.day === day);
+    if (ph.length) { box.append(el("h3", null, "Slip photos (" + ph.length + ")")); box.append(photoGrid(ph)); }
+    const sl = D.slips.filter(s => s.day === day);
+    if (sl.length && ph.length) box.append(el("h3", null, "Slip details"));
+    for (const s of sl) {
+      const d = el("details", "slip"); const sm = el("summary");
+      sm.append(el("span", "sd d", dayName(s.day)), el("span", "nm", s.shop), el("span", "amt", s.total ? R(s.total) : "No slip"));
+      const ref = el("span", "d", s.slip + " · " + s.lines.length + " line" + (s.lines.length > 1 ? "s" : "")); ref.style.gridColumn = "2 / -1"; sm.append(ref);
+      d.append(sm);
+      const bd = el("div", "bd"); const t = el("table");
+      head(t, [["Item"], ["Qty", "num"], ["Price each", "num"], ["Amount", "num"]]);
+      const tb = t.createTBody();
+      for (const l of s.lines) { const tr = tb.insertRow(); cell(tr, l.i); cell(tr, l.q, "num"); cell(tr, l.e == null ? "" : R(l.e), "num"); cell(tr, l.a == null ? "" : R(l.a), "num"); }
+      bd.append(wrapT(t)); d.append(bd); box.append(d);
+    }
+  }
+}
+
+/* ---------- Waste & damages (wastage valued at COST price, every line has a reason; week = Sun-Sat) ---------- */
+function wkStart(day) { const d = new Date(day + "T12:00:00"); d.setDate(d.getDate() - d.getDay()); return d.toISOString().slice(0, 10); }
+function addDays(day, n) { const d = new Date(day + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+function wkSat(day) { const d = new Date(day + "T12:00:00"); d.setDate(d.getDate() + 6); return d; }
+function xlWaste(dm) {
+  const rows = dm.slice().sort((a, b) => a.day.localeCompare(b.day)).map(m => [m.day, wkStart(m.day), m.f, m.i, m.dish || "", typeof m.n === "number" ? m.n : null, (D.items[m.i] || {}).u || "", m.rs || "NO REASON", m.cv == null ? "cost needed" : m.cv, m.by, m.d]);
+  const t = dm.reduce((a, m) => a + (m.cv || 0), 0);
+  rows.push([]); rows.push([{v: "TOTAL at cost", s: "b"}, "", "", "", "", null, "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
+  return {name: "Wastage", title: "Wastage (valued at cost price)", cols: [{h: "Date", w: 12, t: "d"}, {h: "Week from (Sun)", w: 14, t: "d"}, {h: "Place", w: 12}, {h: "Item", w: 32}, {h: "Cooked dish", w: 24}, {h: "Qty", t: "n"}, {h: "Unit"}, {h: "Reason", w: 26}, {h: "Cost value", t: "r", w: 12}, {h: "By", w: 12}, {h: "Details", w: 50}], rows};
+}
+function vDamages(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Waste & damages"));
+  const dp = PHOTOS.filter(p => p.k === "damage");
+  const dm = D.moves.filter(m => /waste|break|damage/i.test(m.w));
+  if (dm.length) bar.append(xlButton("Download Excel", () => ["Boma Wastage " + fileDay() + ".xlsx", [xlWaste(dm)]]));
+  const facts = el("div", "facts"); box.append(facts);
+  const thisWk = wkStart(D.today);
+  const cur = dm.filter(m => wkStart(m.day) === thisWk), prev = dm.filter(m => wkStart(m.day) === addDays(thisWk, -7));
+  const sum = (a) => a.reduce((x, m) => x + (m.cv || 0), 0);
+  for (const [l, v] of [["This week (Sun-Sat) at cost ", R(sum(cur))], ["Last week at cost ", R(sum(prev))], ["Waste lines with no reason ", String(dm.filter(m => !m.rs).length)], ["Damage photos ", String(dp.length)]]) { const s = el("span", null, l); s.append(el("b", null, v)); facts.append(s); }
+  box.append(el("div", "d", "Wastage is valued at COST price (what we paid for it), never the selling price. Every waste line needs a reason. Weeks run Sunday to Saturday; Raymond hands in the kitchen wastage sheet every Sunday morning for the week before. Cooked food is broken into its ingredients with the recipe."));
+  if (dm.length) {
+    const weeks = [...new Set(dm.map(m => wkStart(m.day)))].sort().reverse();
+    const reasons = [...new Set(dm.map(m => m.rs || "No reason yet"))];
+    const h = el("div", "place-h", "Wastage per week"); h.append(el("span", null, "Sunday to Saturday, at cost price")); box.append(h);
+    const t = el("table"); head(t, [["Week"], ["Lines", "num"], ...reasons.map(r => [r, "num hide-sm"]), ["Total at cost", "num"]]);
+    const tb = t.createTBody();
+    for (const w of weeks) {
+      const ms = dm.filter(m => wkStart(m.day) === w); const tr = tb.insertRow();
+      cell(tr, dayName(w) + " to " + wkSat(w).toLocaleDateString("en-ZA", {weekday: "short", day: "numeric", month: "short"})); cell(tr, String(ms.length), "num");
+      for (const r of reasons) { const v = sum(ms.filter(m => (m.rs || "No reason yet") === r)); cell(tr, v ? R(v) : "—", "num hide-sm"); }
+      const td = cell(tr, R(sum(ms)), "num"); td.style.fontWeight = "700";
+    }
+    box.append(wrapT(t));
+  }
+  const days = [...new Set(dp.map(p => p.day).concat(dm.map(m => m.day)))].filter(Boolean).sort().reverse();
+  if (!days.length) { box.append(el("div", "empty", "No waste or damages recorded yet. Wastage lines, breakages and damage photos will show here by day.")); return; }
+  for (const day of days) {
+    box.append(el("div", "place-h", dayName(day, true)));
+    const ph = dp.filter(p => p.day === day); if (ph.length) box.append(photoGrid(ph));
+    const ms = dm.filter(m => m.day === day);
+    if (ms.length) {
+      const t = el("table"); head(t, [["Item"], ["Place"], ["Qty", "num"], ["Reason"], ["Cost value", "num"], ["By", "hide-sm"], ["Details", "hide-sm"]]);
+      const tb = t.createTBody();
+      for (const m of ms) {
+        const tr = tb.insertRow(); const it = el("span"); it.append(itemLink(m.i)); if (m.dish) it.append(el("div", "d", m.dish));
+        cell(tr, it); cell(tr, m.f); cell(tr, m.q, "num qout"); const rc = cell(tr, m.rs || "No reason yet"); if (!m.rs) rc.style.color = "#c0392b";
+        cell(tr, m.cv == null ? "cost needed" : R(m.cv), "num"); cell(tr, m.by, "hide-sm"); cell(tr, m.d, "hide-sm d");
+      }
+      const tr = tb.insertRow(); cell(tr, "Day total at cost"); cell(tr, ""); cell(tr, ""); cell(tr, ""); const td = cell(tr, R(sum(ms)), "num"); td.style.fontWeight = "700"; cell(tr, "", "hide-sm"); cell(tr, "", "hide-sm");
+      box.append(wrapT(t));
+    }
+  }
+}
+
+/* ---------- Equipment: asset register of everything at Boma ---------- */
+function eqNum(v) { return v == null ? "" : String(v); }
+function vEquipment(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Equipment & assets"));
+  const E = D.equip;
+  if (!E || !E.sections) { box.append(el("div", "empty", "No equipment recorded yet.")); return; }
+  bar.append(xlButton("Download Excel", () => ["Boma Asset Register " + fileDay() + ".xlsx", [xlEquip()]]));
+  const S = E.summary || {};
+  const facts = el("div", "facts"); box.append(facts);
+  for (const [l, v] of [["Items on the register ", S.items], ["Counted ", S.counted], ["From photos ", S.photo], ["Not counted yet ", S.open]]) { const s = el("span", null, l); s.append(el("b", null, String(v))); facts.append(s); }
+  const f2 = el("div", "facts"); box.append(f2);
+  for (const c of E.counts || []) { const s = el("span", null, c.place + ": counted "); s.append(el("b", null, dayName(c.day))); if (c.by) s.append(" by " + c.by); f2.append(s); }
+  if (E.waiting && E.waiting.length) { const s = el("span", null, "Places still to count: "); s.append(el("b", null, E.waiting.join(", "))); f2.append(s); }
+  box.append(el("div", "d", "Every glass, plate, tool, device, table, chair, decor piece and disposable at The Boma. Counted = a person counted it. From photo = number seen on photos, until it is counted. Counted + photo = counted in one place and seen on photos in another. A dash means none."));
+  if (E.furniture && E.furniture.length) {
+    const fh = el("div", "place-h", "Furniture at a glance"); fh.append(el("span", null, "Numbers so far, until the walk-round count comes back")); box.append(fh);
+    const grid = el("div", "fgrid"); box.append(grid);
+    for (const g of E.furniture) {
+      const card = el("div", "fcard"); grid.append(card);
+      const t = el("div", "ft"); t.append(el("span", null, g.g)); t.append(el("b", null, g.total == null ? "Not counted" : String(g.total))); card.append(t);
+      for (const it of g.items) {
+        const r = el("div", "fr" + (it.qty == null ? " d" : "")); r.append(el("span", null, it.n)); r.append(el("b", null, it.qty == null ? "" : String(it.qty))); card.append(r);
+      }
+    }
+  }
+  const filt = el("div", "bar"); box.append(filt);
+  const pick = document.createElement("select");
+  for (const [v, l] of [["", "Show all items"], ["Counted", "Counted only"], ["From photo", "From photo only"], ["Counted + photo", "Counted + photo"], ["Not counted yet", "Not counted yet only"], ["To get", "To get (still to buy)"]]) { const o = document.createElement("option"); o.value = v; o.textContent = l; pick.append(o); }
+  filt.append(pick);
+  const list = el("div"); box.append(list);
+  const draw = () => {
+    list.textContent = "";
+    for (const sec of E.sections) {
+      const its = sec.items.filter(it => !pick.value || it.st === pick.value);
+      if (!its.length) continue;
+      const have = sec.items.filter(it => it.qty != null);
+      const sum = have.reduce((a, it) => a + it.qty, 0);
+      const h = el("div", "place-h", sec.name); h.append(el("span", null, have.length ? sum + " pieces \u00b7 " + have.length + " of " + sec.items.length + " items have a number" : "Not counted yet")); list.append(h);
+      const t = el("table"); head(t, [["Item"], ["Area"], ["Qty", "num"], ["Condition"], ["Status"]]);
+      const tb = t.createTBody();
+      for (const it of its) {
+        const tr = tb.insertRow(); cell(tr, it.n); cell(tr, it.area);
+        cell(tr, it.qty == null ? "" : (it.qty === 0 ? "—" : eqNum(it.qty)), "num"); cell(tr, it.cond);
+        cell(tr, it.st + (it.st === "Counted" && it.by ? " (" + it.by + ")" : ""));
+        if (it.st === "Not counted yet") tr.classList.add("d");
+      }
+      list.append(wrapT(t));
+    }
+  };
+  pick.onchange = draw; draw();
+}
+function xlEquip() {
+  const E = D.equip; const rows = [];
+  for (const sec of E.sections) for (const it of sec.items) rows.push([sec.name, it.n, it.area, it.qty, it.cond, it.st, it.day ? dayName(it.day) : "", it.by]);
+  const S = E.summary || {};
+  return {name: "Asset register", title: "Asset register", noFilter: false, sub: "The Boma Cafe Sandton \u00b7 " + S.items + " items: " + S.counted + " counted, " + S.photo + " from photos, " + S.open + " not counted yet",
+    cols: [{h: "Section", w: 26}, {h: "Item", w: 38}, {h: "Area", w: 20}, {h: "Qty", t: "n", w: 8}, {h: "Condition", w: 12}, {h: "Status", w: 16}, {h: "Date", w: 14}, {h: "Counted by", w: 18}], rows};
+}
+
+/* ---------- Bookings: events per day with the stock they need ---------- */
+function mergeLiveBookings(base, updates) {
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const last9 = s => { const n = String(s || "").replace(/\D/g,""); return n.length >= 9 ? n.slice(-9) : ""; };
+  const time = s => (String(s || "").match(/\b(\d{1,2})[:h]([0-5]\d)/i) || []).slice(1).join(":").padStart(5,"0");
+  const rows = base.map(b => ({...b}));
+  for (const u of updates) {
+    const names = [u.client, ...(u.aliases || [])].map(norm);
+    const phone = last9(u.contact);
+    const matching = rows.map((b,i) => ({b,i})).filter(({b}) => {
+      if (b.day !== u.day) return false;
+      if (phone && last9(b.contact) === phone) return true;
+      return names.includes(norm(b.client)) && (!u.arrive || time(b.arrive) === "00000" || time(u.arrive) === "00000" || time(b.arrive) === time(u.arrive));
+    });
+    if (matching.length > 1) continue; // Never guess between separate existing reservations.
+    const {b = {}, i = -1} = matching[0] || {};
+    if (/^(cancel|declin|reject|no.show)/i.test(b.status || "")) continue;
+    const next = {...b, day:u.day, client:u.client, pax:u.pax};
+    for (const k of ["contact","arrive","desc"]) if (u[k] && !next[k]) next[k] = u[k];
+    if (u.area && (!b.area || u.area.includes("Table"))) next.area = u.area;
+    if (u.status && (!/^conf/i.test(b.status || "") || /^conf/i.test(u.status))) next.status = u.status;
+    if (u.note && !String(next.note || "").includes(u.note)) next.note = [next.note,u.note].filter(Boolean).join(" · ");
+    if (i < 0) rows.push(next); else rows[i] = next;
+  }
+  return rows.sort((a,b) => a.day.localeCompare(b.day) || (+(/\d+/.exec(a.arrive || "") || [99])[0]) - (+(/\d+/.exec(b.arrive || "") || [99])[0]) || String(a.arrive || "").localeCompare(String(b.arrive || "")));
+}
+let liveBookingState = "new";
+async function loadLiveBookings() {
+  if (liveBookingState !== "new") return;
+  liveBookingState = "loading";
+  try {
+    const {data: auth} = SB ? await SB.auth.getSession() : {data: null};
+    if (!auth?.session) { liveBookingState = "login"; return; }
+    const r = await SB.from("boma_booking_updates").select("day,client,aliases,pax,arrive,area,status,note,contact,desc").order("day").order("booking_id");
+    if (r.error) throw r.error;
+    D.bookings = {...(D.bookings || {}), events:mergeLiveBookings(D.bookings?.events || [], r.data || [])};
+    liveBookingState = "ready";
+  } catch (e) { liveBookingState = "unavailable"; }
+  finally { if (S.view === "bookings") render(); }
+}
+function bookingToday() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-ZA", {timeZone:"Africa/Johannesburg",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()).map(p=>[p.type,p.value]));
+  return parts.year + "-" + parts.month + "-" + parts.day;
+}
+
+function bkStock(name) {
+  const box = el("span");
+  const it = D.items[name];
+  if (it) {
+    box.append(itemLink(name));
+    const where = Object.entries(it.p).filter(([k, v]) => v.n && v.n[4] > 1e-9).map(([k, v]) => k + " " + v.q);
+    box.append(el("span", "d", " " + (where.length ? where.join(" · ") : "none in stock")));
+    return box;
+  }
+  box.append(el("b", null, name));
+  const L = D.bookings && D.bookings.list;
+  let hit = null;
+  if (L) for (const s of L.sections) for (const x of s.items) if (x.n.toLowerCase() === name.toLowerCase()) hit = x;
+  box.append(el("span", "d", hit ? " on the bookings buy list: " + hit.q + " " + hit.u : " kitchen to prepare"));
+  return box;
+}
+function bkEvent(b) {
+  const c = el("div", "bk");
+  const t = el("div", "bt"); c.append(t);
+  t.append(el("b", null, b.client || b.contact));
+  const st = (b.status || "").toLowerCase();
+  t.append(el("span", "pill " + (st.startsWith("conf") ? "conf" : "pend"), b.status || "Not confirmed"));
+  const line = (pairs) => { const l = el("div", "bl"); for (const [k, v] of pairs) if (v !== "" && v != null) { const s = el("span", null, k + " "); s.append(el("b", null, String(v))); l.append(s); } return l; };
+  c.append(line([["Guests", b.pax], ["Area", b.area], ["Contact", b.contact && b.contact !== b.client ? b.contact : ""], ["Event", b.desc]]));
+  c.append(line([["Arrive", b.arrive], ["Starters", b.starters], ["Food", b.food], ["Desserts", b.desserts]]));
+  c.append(line([["Total", R(b.total)], ["Deposit", R(b.deposit)], ["Balance", R(b.balance)], ["Quote", b.quote ? b.quote + (b.quote_day ? " (" + dayName(b.quote_day) + ")" : "") : ""]]));
+  if (b.note) c.append(el("div", "bn", b.note));
+  if (b.stock && b.stock.length) { const s = el("div", "bs"); s.append(el("span", "d", "Stock:")); for (const n of b.stock) s.append(bkStock(n)); c.append(s); }
+  return c;
+}
+function bkDay(day, evs) {
+  const card = el("div", "card");
+  const hd = el("div", "hd"); card.append(hd);
+  const l = el("div"); hd.append(l); l.append(el("h2", null, dayName(day, true)));
+  const pax = evs.reduce((a, b) => a + (b.pax || 0), 0);
+  l.append(el("div", "meta", evs.length + (evs.length === 1 ? " booking" : " bookings") + " · " + pax + " guests"));
+  const bd = el("div", "bd"); card.append(bd);
+  for (const b of evs) bd.append(bkEvent(b));
+  return card;
+}
+function vBookings(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Bookings"));
+  const messages = {new:"Checking live bookings…", loading:"Checking live bookings…", login:"Sign in with a stock account to see the latest bookings.", unavailable:"Live bookings unavailable; showing the saved list.", ready:"Updated from the live booking list."};
+  box.append(el("div", "meta", messages[liveBookingState]));
+  const B = D.bookings;
+  if (!B || !B.events || !B.events.length) { box.append(el("div", "empty", "No bookings recorded yet.")); return; }
+  bar.append(xlButton("Download Excel", () => ["Boma Bookings " + fileDay() + ".xlsx", xlBookings()]));
+  const today = bookingToday();
+  const up = B.events.filter(b => b.day >= today), past = B.events.filter(b => b.day < today);
+  const sum = (xs, k) => xs.reduce((a, b) => a + (b[k] || 0), 0);
+  const facts = el("div", "facts"); box.append(facts);
+  for (const [l, v] of [["Coming up ", up.length + " bookings"], ["Guests ", sum(up, "pax")], ["Booked value ", R(sum(up, "total"))], ["Deposits paid ", R(sum(up, "deposit"))], ["Balance due ", R(sum(up, "balance"))]]) { const s = el("span", null, l); s.append(el("b", null, String(v))); facts.append(s); }
+  const byDay = (xs) => { const m = new Map(); for (const b of xs) { if (!m.has(b.day)) m.set(b.day, []); m.get(b.day).push(b); } return m; };
+  for (const [d, evs] of byDay(up)) box.append(bkDay(d, evs));
+  if (B.list && B.list.sections) {
+    const h = el("div", "place-h", B.list.title); h.append(el("span", null, "What we are buying for these events (kitchen and bar)")); box.append(h);
+    const t = el("table"); head(t, [["Item"], ["Qty", "num"], ["Unit"], ["Price each", "num"], ["Total", "num"], ["Notes", "hide-sm"]]);
+    const tb = t.createTBody(); let all = 0;
+    for (const s of B.list.sections) {
+      const tr = tb.insertRow(); const td = cell(tr, s.name); td.colSpan = 6; td.className = "grp";
+      for (const x of s.items) {
+        const r = tb.insertRow(); const tot = x.p != null && typeof x.q === "number" ? x.p * x.q : null; if (tot) all += tot;
+        cell(r, x.n); cell(r, x.q, "num"); cell(r, x.u); cell(r, R(x.p), "num"); cell(r, R(tot), "num"); cell(r, x.note, "hide-sm d");
+      }
+    }
+    const tr = tb.insertRow(); cell(tr, "Priced so far"); cell(tr, ""); cell(tr, ""); cell(tr, ""); cell(tr, R(all), "num"); cell(tr, "", "hide-sm");
+    tr.style.fontWeight = "700";
+    box.append(wrapT(t));
+  }
+  if (past.length) {
+    const det = el("details"); det.style.marginTop = "22px"; det.append(el("summary", null, "Past bookings (" + past.length + ")"));
+    for (const [d, evs] of [...byDay(past)].reverse()) det.append(bkDay(d, evs));
+    box.append(det);
+  }
+}
+function xlBookings() {
+  const rows = D.bookings.events.map(b => [b.day, b.client, b.contact, b.pax, b.area, b.arrive, b.starters, b.food, b.desserts, b.desc, b.total, b.deposit, b.balance, b.status, b.note, b.quote, (b.stock || []).join(", ")]);
+  const sh = [{name: "Bookings", title: "Bookings", noFilter: false, sub: "The Boma Cafe Sandton · " + rows.length + " bookings",
+    cols: [{h: "Date", t: "d", w: 13}, {h: "Client", w: 18}, {h: "Contact", w: 12}, {h: "Guests", t: "n", w: 8}, {h: "Area", w: 16}, {h: "Arrive", w: 11}, {h: "Starters", w: 9}, {h: "Food", w: 14}, {h: "Desserts", w: 9}, {h: "Event", w: 10}, {h: "Total", t: "r", w: 13}, {h: "Deposit", t: "r", w: 13}, {h: "Balance", t: "r", w: 13}, {h: "Status", w: 11}, {h: "Notes", w: 40}, {h: "Quote", w: 10}, {h: "Stock", w: 30}], rows}];
+  const L = D.bookings.list;
+  if (L && L.sections) {
+    const r2 = []; for (const s of L.sections) for (const x of s.items) r2.push([s.name, x.n, typeof x.q === "number" ? x.q : null, x.u, x.p, x.p != null && typeof x.q === "number" ? x.p * x.q : null, x.note]);
+    sh.push({name: "Stock for bookings", title: L.title, noFilter: true, sub: "The Boma Cafe Sandton", cols: [{h: "Section", w: 18}, {h: "Item", w: 28}, {h: "Qty", t: "n"}, {h: "Unit", w: 10}, {h: "Price each", t: "r", w: 13}, {h: "Total", t: "r", w: 13}, {h: "Notes", w: 32}], rows: r2});
+  }
+  return sh;
+}
+
+/* ---------- Expenses ---------- */
+function vExpenses(box) {
+  // Date range like the Idealpos extract (Zelda 7 Dec): pick From / To or a business week (Sun-Sat), totals + Excel for that range
+  const from = S.eFrom || "", to = S.eTo || "", inR = (x) => !from || (x.day >= from && x.day <= to);
+  const label = from ? rangeTxt(from, to) : "All expenses";
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Expenses"));
+  bar.append(xlButton("Download Excel", () => ["Boma Expenses " + (from ? from + (from === to ? "" : " to " + to) : fileDay()) + ".xlsx", xlExpensesRange(from, to)]));
+  box.append(rangePicker(from, to, (a, b) => { S.eFrom = a; S.eTo = b; render(); }, true));
+  const XA = D.expenses || [];
+  const X = XA.filter(inR);
+  const wk = wkStart(D.today), mo = D.today.slice(0, 7) + "-01";
+  const sumA = (f) => XA.filter(f).reduce((a, x) => a + x.a, 0);
+  const sum = (f) => X.filter(f).reduce((a, x) => a + x.a, 0);
+  const facts = el("div", "facts"); box.append(facts);
+  for (const [lbl, f] of [["Today ", x => x.day === D.today], ["This week (Sun\u2013Sat) ", x => x.day >= wk && x.day <= D.today], ["This month ", x => x.day >= mo && x.day <= D.today], ["All ", x => true]]) {
+    const s = el("span", null, lbl); s.append(el("b", null, R(sumA(f)))); facts.append(s);
+  }
+  box.append(gasFuel(XA, wk, mo));
+  const cats = [...new Set(XA.map(x => x.c))];
+  // selected range: totals per category
+  box.append(el("div", "place-h", label));
+  if (from) {
+    const g = el("div", "fgrid"); box.append(g);
+    const c = el("div", "fcard"); const h = el("div", "ft"); h.append(el("span", null, "Total, " + X.length + " slip line" + (X.length === 1 ? "" : "s")), el("b", null, R(sum(() => true)))); c.append(h);
+    for (const cat of cats) { const v = sum(x => x.c === cat); if (!v) continue; const r = el("div", "fr"); r.append(el("span", null, cat), el("b", null, R(v))); c.append(r); }
+    g.append(c);
+  }
+  // per month and per week, by category
+  const groups = (keyOf, label) => {
+    const keys = [...new Set(X.map(keyOf))].sort().reverse();
+    const t = el("table"); head(t, [[label]].concat(cats.map(c => [c, "num"])).concat([["Total", "num"]]));
+    const tb = t.createTBody();
+    for (const k of keys) {
+      const tr = tb.insertRow(); cell(tr, k.length === 7 ? new Date(k + "-01T12:00:00").toLocaleDateString("en-ZA", {month: "long", year: "numeric"}) : sday(k) + " \u2013 " + sday(addDays(k, 6)));
+      for (const c of cats) cell(tr, R(sum(x => keyOf(x) === k && x.c === c)) , "num");
+      cell(tr, R(sum(x => keyOf(x) === k)), "num");
+    }
+    return wrapT(t);
+  };
+  if (!from) box.append(el("div", "place-h", "By month"), groups(x => x.day.slice(0, 7), "Month"));
+  box.append(el("div", "place-h", "By week (Sunday to Saturday)"), groups(x => wkStart(x.day), "Week"));
+  box.append(el("div", "place-h", "Day by day"));
+  const t = el("table"); head(t, [["Date"], ["Supplier"], ["Category"], ["What", "hide-sm"], ["Amount", "num"], ["Slip"]]);
+  const tb = t.createTBody();
+  for (const x of X) { const tr = tb.insertRow(); cell(tr, dayName(x.day)); cell(tr, x.shop); cell(tr, x.c); cell(tr, x.i + (x.pay ? " \u00b7 " + x.pay : ""), "hide-sm"); cell(tr, R(x.a), "num"); cell(tr, thumbs(x.ph)); }
+  if (X.length) { const tr = tb.insertRow(); tr.className = "tot"; cell(tr, "Total"); cell(tr, ""); cell(tr, ""); cell(tr, "", "hide-sm"); cell(tr, R(sum(() => true)), "num"); cell(tr, ""); }
+  box.append(X.length ? wrapT(t) : el("div", "empty", "No expenses in this range."));
+}
+function xlExpensesRange(from, to) {
+  const X = (D.expenses || []).filter(x => !from || (x.day >= from && x.day <= to)).slice().sort((a, b) => a.day.localeCompare(b.day));
+  const sub = "The Boma Cafe Sandton \u00b7 " + (from ? rangeTxt(from, to) : "All expenses");
+  const cats = [...new Set(X.map(x => x.c))].sort(); const tot = X.reduce((a, x) => a + x.a, 0);
+  const B = (v) => ({v, s: "b"}), BR = (v) => ({v: Math.round(v * 100) / 100, s: "br"});
+  const sm = cats.map(c => { const xs = X.filter(x => x.c === c); return [c, xs.length, Math.round(xs.reduce((a, x) => a + x.a, 0) * 100) / 100]; });
+  sm.push([]); sm.push([B("TOTAL"), X.length, BR(tot)]);
+  const weeks = [...new Set(X.map(x => wkStart(x.day)))].sort();
+  const wr = weeks.map(w => [w, addDays(w, 6)].concat(cats.map(c => Math.round(X.filter(x => wkStart(x.day) === w && x.c === c).reduce((a, x) => a + x.a, 0) * 100) / 100 || null), [Math.round(X.filter(x => wkStart(x.day) === w).reduce((a, x) => a + x.a, 0) * 100) / 100]));
+  wr.push([]); wr.push([B("TOTAL"), ""].concat(cats.map(c => BR(X.filter(x => x.c === c).reduce((a, x) => a + x.a, 0))), [BR(tot)]));
+  const rows = X.map(x => [x.day, x.shop, x.slip, x.c, x.i, x.a, x.pay, x.by]);
+  rows.push([]); rows.push([B("TOTAL"), "", "", "", "", BR(tot)]);
+  return [{name: "Totals", title: "Expenses totals", sub, noFilter: true, cols: [{h: "Category", w: 26}, {h: "Lines", t: "n"}, {h: "Amount", t: "r", w: 14}], rows: sm},
+    {name: "Per week", title: "Expenses per business week (Sunday to Saturday)", sub, noFilter: true, cols: [{h: "Week from (Sun)", t: "d", w: 14}, {h: "To (Sat)", t: "d", w: 12}].concat(cats.map(c => ({h: c, t: "r", w: Math.max(12, c.length + 2)})), [{h: "Total", t: "r", w: 14}]), rows: wr},
+    {name: "Expenses", title: "Expenses (gas, fuel, maintenance, other)", sub, cols: [{h: "Date", w: 12, t: "d"}, {h: "Supplier", w: 20}, {h: "Slip", w: 16}, {h: "Category", w: 16}, {h: "What", w: 40}, {h: "Amount", t: "r", w: 13}, {h: "Payment", w: 10}, {h: "Bought by", w: 12}], rows}];
+}
+
+function thumbs(ids) {
+  const w = el("div", "thumbs");
+  if (!ids || !ids.length) { w.append(el("span", "d", "No photo")); return w; }
+  for (const id of ids) {
+    const p = PHOTOS.find(q => q.id === id); if (!p) continue;
+    const b = el("button", "thumb"); b.type = "button"; b.title = p.cap; b.setAttribute("aria-label", "Open slip photo: " + p.cap);
+    const img = el("img"); img.alt = ""; img.dataset.id = id; b.append(img); b.onclick = () => openPhoto(p);
+    w.append(b); if (lazy) lazy.observe(img); else loadImg(img);
+  }
+  return w;
+}
+
+function gasFuel(X, wk, mo) {
+  const yr = D.today.slice(0, 4) + "-01-01";
+  const wrap = el("div", "gf");
+  const card = (title, rows, unitOf, unitName) => {
+    const c = el("section", "gfc"); c.append(el("h3", null, title));
+    const per = [["This week", x => x.day >= wk], ["This month", x => x.day >= mo], ["This year", x => x.day >= yr]];
+    const t = el("table"); head(t, [[""], [unitName, "num"], ["Spent", "num"]]); const tb = t.createTBody();
+    for (const [lbl, f] of per) {
+      const rs = rows.filter(x => f(x) && x.day <= D.today);
+      const u = rs.reduce((a, x) => a + (unitOf(x) || 0), 0); const unknown = rs.some(x => unitOf(x) == null);
+      const tr = tb.insertRow(); cell(tr, lbl);
+      cell(tr, (Math.round(u * 10) / 10) + (unknown && rs.length ? " +" : ""), "num"); cell(tr, R(rs.reduce((a, x) => a + x.a, 0)), "num");
+    }
+    c.append(wrapT(t));
+    const days = [...new Set(rows.map(x => x.day))].sort();
+    const st = el("div", "gfst");
+    if (!days.length) { st.append(el("span", "d", "Nothing bought yet.")); c.append(st); return c; }
+    const last = days[days.length - 1];
+    const since = Math.round((new Date(D.today + "T12:00:00") - new Date(last + "T12:00:00")) / 864e5);
+    let gap = null;
+    if (days.length >= 2) gap = Math.round((new Date(last + "T12:00:00") - new Date(days[0] + "T12:00:00")) / 864e5 / (days.length - 1));
+    const line = el("div", null, "Last bought " + dayName(last) + (since === 0 ? " (today)" : " (" + since + " day" + (since > 1 ? "s" : "") + " ago)") + (gap ? ". Usually bought every " + gap + " day" + (gap > 1 ? "s" : "") + "." : "."));
+    if (gap == null) st.append(el("span", "pill none", "Not enough history"));
+    else if (since >= gap) st.append(el("span", "pill low", "Refill due"));
+    else st.append(el("span", "pill ok", "Enough for now"));
+    st.append(line); c.append(st);
+    return c;
+  };
+  const gas = X.filter(x => /^gas/i.test(x.c)), fuel = X.filter(x => /^fuel/i.test(x.c));
+  wrap.append(card("Gas (9 kg cylinders)", gas, x => x.n, "Cylinders"), card("Fuel for the generator", fuel, x => x.l == null ? null : x.l, "Litres"));
+  const note = el("div", "d", "\"+\" means some slips do not show the litres. Refill due: it has been as long as the usual time between purchases."); note.style.gridColumn = "1 / -1";
+  wrap.append(note);
+  return wrap;
+}
+
+/* ---------- Buy list ---------- */
+const BUY_PLACES = ["Storeroom", "Kitchen", "Braai Box", "Back Stock"];
+const BUY_KEY = "boma_buy_v1";
+let BUY = {list: [], who: "Isaac", budget: "", filter: "ALL"};
+try { const raw = localStorage.getItem(BUY_KEY); if (raw) BUY = Object.assign(BUY, JSON.parse(raw)); } catch (e) {}
+const saveBuy = () => { if(!section.admin)return; try { localStorage.setItem(BUY_KEY, JSON.stringify(BUY)); } catch (e) {} };
+const unitPrice = (it) => it && it.co ? Math.round(it.co * (it.bf || 1) * 100) / 100 : null;
+const qtyTxt = (q) => (Math.round(q * 100) / 100).toString();
+const plural = (u, q) => (q === 1 || /^(g|kg|litre)$/.test(u) || u.includes(" of ")) ? u : (u.endsWith("s") ? u : u + "s");
+function buyCandidates() {
+  const out = [];
+  for (const [name, it] of Object.entries(D.items)) {
+    const bad = Object.entries(it.p).filter(([, v]) => v.st === "out" || v.st === "low");
+    if (!bad.length) continue;
+    const st = it.p.Storeroom ? it.p.Storeroom.st : null;
+    const atBuy = bad.some(([k]) => BUY_PLACES.includes(k));
+    if (!atBuy && st && !["none", "blank", "nf", "out", "low"].includes(st)) continue;  // bars can be filled from the storeroom
+    const worst = bad.some(([, v]) => v.st === "out") ? "out" : "low";
+    out.push({name, it, bad, worst});
+  }
+  return out.sort((a, b) => (a.worst === b.worst ? 0 : a.worst === "out" ? -1 : 1) || a.name.localeCompare(b.name));
+}
+function addToBuy(name, q) { if(!section.admin)return;
+  q = Number(q); if (!(q > 0)) q = 1;
+  const row = BUY.list.find(r => r.n === name);
+  if (row) row.q = q; else BUY.list.push({n: name, q});
+  saveBuy();
+}
+function buyTotals() {
+  let total = 0, unknown = 0;
+  for (const r of BUY.list) { const pr = unitPrice(D.items[r.n]); if (pr == null) unknown++; else total += pr * r.q; }
+  return {total: Math.round(total * 100) / 100, unknown};
+}
+function buyText() {
+  const {total, unknown} = buyTotals();
+  const lines = ["THE BOMA CAFE SANDTON - BUY LIST", "Date: " + dayName(D.today, true)];
+  if (BUY.who) lines.push("For: " + BUY.who);
+  const by = {};
+  for (const r of BUY.list) { const it = D.items[r.n]; const s = (it && it.sup) || "Supplier not set"; (by[s] = by[s] || []).push(r); }
+  for (const [s, rows] of Object.entries(by)) {
+    lines.push("", s.toUpperCase());
+    for (const r of rows) {
+      const it = D.items[r.n]; const pr = unitPrice(it);
+      lines.push("- " + r.n + ": " + qtyTxt(r.q) + " " + plural(it ? it.bu : "unit", r.q) + (pr == null ? " (price unknown)" : " @ " + R(pr) + " = " + R(pr * r.q)));
+    }
+  }
+  lines.push("", "Estimated total: " + R(total));
+  if (unknown) lines.push("Plus " + unknown + " item" + (unknown > 1 ? "s" : "") + " with no price yet");
+  if (BUY.budget) lines.push("Budget: " + R(Number(BUY.budget)) + " | Left after this list: " + R(Number(BUY.budget) - total));
+  return lines.join("\n");
+}
+function printBuy() {
+  const old = document.getElementById("printSheet"); if (old) old.remove();
+  const ps = el("div"); ps.id = "printSheet";
+  const logo = document.querySelector("header.top img");
+  const hd = el("div", "pshd"); if (logo) { const im = el("img"); im.src = logo.src; im.alt = "The Boma Cafe"; hd.append(im); }
+  const ti = el("div"); ti.append(el("h1", null, "Buy list"), el("div", null, "The Boma Cafe Sandton · " + dayName(D.today, true) + (BUY.who ? " · For: " + BUY.who : "")));
+  hd.append(ti); ps.append(hd);
+  const t = el("table"); head(t, [["Supplier"], ["Item"], ["Qty", "num"], ["Unit"], ["Price each", "num"], ["Estimate", "num"]]);
+  const tb = t.createTBody();
+  const rows = BUY.list.slice().sort((a, b) => ((D.items[a.n] || {}).sup || "zz").localeCompare((D.items[b.n] || {}).sup || "zz") || a.n.localeCompare(b.n));
+  for (const r of rows) {
+    const it = D.items[r.n]; const pr = unitPrice(it); const tr = tb.insertRow();
+    cell(tr, (it && it.sup) || "—"); cell(tr, r.n); cell(tr, qtyTxt(r.q), "num"); cell(tr, plural(it ? it.bu : "unit", r.q));
+    cell(tr, pr == null ? "price unknown" : R(pr), "num"); cell(tr, pr == null ? "" : R(pr * r.q), "num");
+  }
+  const {total, unknown} = buyTotals();
+  const tr = tb.insertRow(); tr.className = "tot"; const a = tr.insertCell(); a.colSpan = 5; a.textContent = "Estimated total" + (unknown ? " (excluding " + unknown + " item" + (unknown > 1 ? "s" : "") + " with no price)" : ""); cell(tr, R(total), "num");
+  ps.append(t);
+  if (BUY.budget) ps.append(el("p", null, "Budget " + R(Number(BUY.budget)) + " · Left after this list " + R(Number(BUY.budget) - total)));
+  ps.append(el("p", "sig", "Approved by: ______________________    Bought by: ______________________    Date: ____________"));
+  document.body.append(ps);
+  window.print();
+}
+function vBuy(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Buy list"));
+  // ---- the list
+  const card = el("section", "buy"); box.append(card);
+  const top = el("div", "filters"); top.style.marginTop = "0"; card.append(top);
+  const who = el("input"); who.type = "text"; who.id = "buyWho"; who.value = BUY.who; who.placeholder = "Name";
+  who.oninput = () => { BUY.who = who.value; saveBuy(); };
+  const bud = el("input"); bud.type = "number"; bud.id = "buyBudget"; bud.min = "0"; bud.step = "100"; bud.inputMode = "decimal"; bud.placeholder = "e.g. 100000"; bud.value = BUY.budget;
+  bud.oninput = () => { BUY.budget = bud.value; saveBuy(); drawSum(); };
+  top.append(field("For (who buys)", who), field("Budget (R)", bud));
+  const listBox = el("div"); card.append(listBox);
+  const sum = el("div", "buysum"); card.append(sum);
+  const acts = el("div", "filters"); card.append(acts);
+  const msg = el("div", "d"); msg.setAttribute("role", "status");
+  const copy = el("button", "btn", "Copy list"); copy.type = "button";
+  copy.onclick = () => { const txt = buyText(); const done = () => { msg.textContent = "List copied."; };
+    try { navigator.clipboard.writeText(txt).then(done, () => { showText(txt); }); } catch (e) { showText(txt); } };
+  const wa = el("a", "btn", "Send on WhatsApp"); wa.target = "_blank"; wa.rel = "noopener";
+  const pr = el("button", "btn btn-dark", "Print or save as PDF"); pr.type = "button"; pr.onclick = printBuy; pr.hidden = !window.CAN_PRINT;
+  const clr = el("button", "btn", "Clear list"); clr.type = "button";
+  clr.onclick = () => { if (clr.dataset.sure) { BUY.list = []; saveBuy(); render(); } else { clr.dataset.sure = "1"; clr.textContent = "Tap again to clear"; } };
+  const xlb = xlButton("Excel", xlBuy);
+  acts.append(pr, xlb, copy, wa, clr); card.append(msg);
+  function showText(txt) { const ta = el("textarea"); ta.value = txt; ta.rows = 10; ta.style.width = "100%"; msg.textContent = "Select the text below and copy it."; msg.after(ta); ta.select(); }
+  function drawList() {
+    listBox.textContent = "";
+    if (!BUY.list.length) { listBox.append(el("div", "empty", "Nothing on the list yet. Tap Add next to an item below.")); return; }
+    const t = el("table"); head(t, [["Item"], ["Qty", "num"], ["Unit"], ["Price each", "num"], ["Estimate", "num"], ["Supplier", "hide-sm"], [""]]);
+    const tb = t.createTBody();
+    for (const r of BUY.list) {
+      const it = D.items[r.n]; const p = unitPrice(it); const tr = tb.insertRow();
+      cell(tr, itemLink(r.n));
+      const qi = el("input", "qty"); qi.type = "number"; qi.min = "0"; qi.step = "any"; qi.inputMode = "decimal"; qi.value = r.q; qi.setAttribute("aria-label", "Quantity of " + r.n);
+      qi.oninput = () => { const v = Number(qi.value); if (v > 0) { r.q = v; saveBuy(); est.textContent = p == null ? "" : R(p * v); drawSum(); } };
+      cell(tr, qi, "num"); cell(tr, it ? it.bu : "unit");
+      cell(tr, p == null ? "price unknown" : R(p), "num" + (p == null ? " d" : ""));
+      const est = cell(tr, p == null ? "" : R(p * r.q), "num");
+      cell(tr, (it && it.sup) || "—", "hide-sm");
+      const x = el("button", "btn xs", "Remove"); x.type = "button"; x.onclick = () => { BUY.list = BUY.list.filter(z => z !== r); saveBuy(); render(); };
+      cell(tr, x);
+    }
+    listBox.append(wrapT(t));
+  }
+  function drawSum() {
+    const {total, unknown} = buyTotals(); sum.textContent = "";
+    const a = el("div", "big"); a.append(el("span", null, "Estimated total "), el("b", null, R(total))); sum.append(a);
+    const n = el("div", "d", BUY.list.length + " item" + (BUY.list.length === 1 ? "" : "s") + (unknown ? " · " + unknown + " with no price yet, not in the total" : "")); sum.append(n);
+    if (BUY.budget) { const left = Number(BUY.budget) - total; const b = el("div", left < 0 ? "over" : "", (left < 0 ? "Over budget by " : "Left from budget ") + R(Math.abs(left))); sum.append(b); }
+    wa.href = "https://wa.me/?text=" + encodeURIComponent(buyText());
+    [copy, wa, pr, clr, xlb.firstChild].forEach(b => { b.toggleAttribute("disabled", !BUY.list.length); if (!BUY.list.length) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled"); });
+    if (!BUY.list.length) wa.removeAttribute("href");
+  }
+  drawList(); drawSum();
+
+  // ---- what to buy
+  box.append(el("div", "place-h", "Out of stock and running low"));
+  const f = el("div", "filters"); box.append(f);
+  const chips = el("div", "chips");
+  [["ALL", "All"], ["Storeroom", "Storeroom"], ["Kitchen", "Kitchen"], ["Braai Box", "Braai Box"], ["Back Stock", "Back Stock"], ["BARS", "Bars"]].forEach(([k, t]) => {
+    const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(BUY.filter === k));
+    b.onclick = () => { BUY.filter = k; saveBuy(); render(); }; chips.append(b);
+  });
+  f.append(chips);
+  const cands = buyCandidates().filter(c => BUY.filter === "ALL" || (BUY.filter === "BARS" ? c.bad.some(([k]) => !BUY_PLACES.includes(k)) : c.bad.some(([k]) => k === BUY.filter)));
+  const t = el("table"); head(t, [["Item"], ["Where", "hide-sm"], ["Price each", "num hide-sm"], ["Supplier", "hide-sm"], ["Add"]]);
+  const tb = t.createTBody();
+  for (const c of cands) {
+    const p = unitPrice(c.it); const tr = tb.insertRow(); tr.className = "r " + c.worst; tr.style.cursor = "default";
+    const ptxt = p == null ? "price unknown" : R(p) + " / " + c.it.bu;
+    const a = cell(tr, itemLink(c.name)); a.append(el("div", "sz", c.bad.map(([k, v]) => k + ": " + (v.st === "out" ? "out" : v.q)).join(" · ")), el("div", "sz show-sm", ptxt));
+    cell(tr, c.bad.map(([k]) => k).join(", "), "hide-sm");
+    cell(tr, ptxt, "num hide-sm" + (p == null ? " d" : ""));
+    cell(tr, c.it.sup || "—", "hide-sm");
+    const w = el("div", "addw");
+    const inList = BUY.list.find(r => r.n === c.name);
+    const qi = el("input", "qty"); qi.type = "number"; qi.min = "0"; qi.step = "any"; qi.inputMode = "decimal"; qi.placeholder = c.it.bu; qi.value = inList ? inList.q : "";
+    qi.setAttribute("aria-label", "How many " + c.it.bu + " of " + c.name);
+    const b = el("button", "btn" + (inList ? " added" : " btn-dark"), inList ? "Added ✓" : "Add"); b.type = "button";
+    b.onclick = () => { addToBuy(c.name, qi.value); render(); };
+    qi.onkeydown = (e) => { if (e.key === "Enter") b.click(); };
+    w.append(qi, el("span", "sz", c.it.bu), b); cell(tr, w);
+  }
+  box.append(cands.length ? wrapT(t) : el("div", "empty", "Nothing out of stock or running low here."));
+
+  // ---- any other item
+  box.append(el("div", "place-h", "Add another item"));
+  const sw = el("div", "search"); sw.style.marginTop = "6px";
+  const si = el("input"); si.type = "search"; si.id = "buyFind"; si.placeholder = "Type a name to add it to the list"; si.autocomplete = "off";
+  const hits = el("div", "hits"); hits.hidden = true; sw.append(si, hits); box.append(sw);
+  si.oninput = () => {
+    const words = si.value.trim().toLowerCase().split(/\s+/).filter(Boolean); hits.textContent = "";
+    if (!words.length || si.value.trim().length < 2) { hits.hidden = true; return; }
+    const found = Object.keys(D.items).filter(n => words.every(w => n.toLowerCase().includes(w))).sort().slice(0, 20);
+    for (const n of found) {
+      const it = D.items[n]; const p = unitPrice(it);
+      const b = el("button"); b.type = "button"; b.append(el("span", null, n), el("small", null, p == null ? "price unknown" : R(p) + " / " + it.bu));
+      b.onclick = () => { addToBuy(n, 1); render(); }; hits.append(b);
+    }
+    if (!found.length) hits.append(el("div", "empty", "No item with that name."));
+    hits.hidden = false;
+  };
+}
+
+/* ---------- Item card ---------- */
+function showItem(name) {
+  const it = D.items[name]; if (!it) return;
+  const sec = $("#detail"); sec.textContent = ""; sec.hidden = false;
+  $("#hits").hidden = true; $("#q").value = name;
+  const card = el("div", "card"); sec.append(card);
+  const hd = el("div", "hd"); card.append(hd);
+  const ti = el("div"); ti.append(el("h2", null, name));
+  ti.append(el("div", "meta", [it.c, it.s, it.co ? "Cost " + R(it.co) + " per " + (it.u || "unit") : "", it.se ? "Selling " + R(it.se) : ""].filter(Boolean).join(" · ")));
+  const x = el("button", "btn", "Close"); x.onclick = () => { sec.hidden = true; $("#q").value = ""; };
+  hd.append(ti, x);
+  const bd = el("div", "bd"); card.append(bd);
+  bd.append(el("h3", null, "Balance per place"));
+  const t = el("table"); head(t, [["Place"], ["Opening", "num hide-sm"], ["In", "num hide-sm"], ["Out", "num hide-sm"], ["Left now", "num"], ["Status"]]);
+  const tb = t.createTBody();
+  for (const k of PLACES) {
+    const v = it.p[k]; if (!v) continue;
+    const r = tb.insertRow(); r.className = "r " + v.st; r.style.cursor = "default";
+    cell(r, k); cell(r, v.o || "0", "num hide-sm"); cell(r, v.i || "0", "num hide-sm"); cell(r, v.x || "0", "num hide-sm");
+    cell(r, ["none", "blank", "nf"].includes(v.st) ? "0" : v.q, "num left " + v.st); cell(r, pill(v.st));
+  }
+  bd.append(wrapT(t));
+  const mv = D.moves.filter(m => m.i === name);
+  bd.append(el("h3", null, "Movements since " + D.since + " (newest first)"));
+  if (!mv.length) bd.append(el("div", "empty", "No stock in or out since the count."));
+  else {
+    const t2 = el("table"); head(t2, [["Date"], ["What"], ["From"], ["To"], ["Qty", "num"], ["By", "hide-sm"]]);
+    const tb2 = t2.createTBody();
+    for (const m of mv) {
+      const r = tb2.insertRow(); const c0 = cell(r, dayName(m.day) + (m.t ? " " + m.t : "")); c0.style.whiteSpace = "nowrap";
+      const c1 = cell(r, m.w); if (m.d) c1.append(el("div", "d", m.d));
+      cell(r, m.f); cell(r, m.to); cell(r, m.q, "num"); cell(r, m.by, "hide-sm");
+    }
+    bd.append(wrapT(t2));
+  }
+  sec.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
+}
+
+const names = Object.keys(D.items).sort((a, b) => a.localeCompare(b));
+$("#q").addEventListener("input", (e) => {
+  const s = e.target.value.trim().toLowerCase(); const box = $("#hits"); box.textContent = "";
+  if (s.length < 2) { box.hidden = true; return; }
+  const words = s.split(/\s+/);
+  const found = names.filter(n => { const l = n.toLowerCase(); return words.every(w => l.includes(w)); }).slice(0, 30);
+  if (!found.length) { const e2 = el("div", "empty", "No item with that name."); e2.style.padding = "10px 14px"; box.append(e2); }
+  for (const n of found) {
+    const b = el("button"); b.type = "button";
+    const where = Object.entries(D.items[n].p).filter(([, v]) => !["none", "blank", "nf"].includes(v.st)).map(([k]) => k).join(", ") || "no stock";
+    b.append(el("span", null, n), el("small", null, where)); b.onclick = () => showItem(n); box.append(b);
+  }
+  box.hidden = false;
+});
+$("#q").addEventListener("keydown", (e) => { if (e.key === "Enter") { const f = $("#hits button"); if (f) f.click(); } if (e.key === "Escape") $("#hits").hidden = true; });
+document.addEventListener("click", (e) => { if (!e.target.closest(".search")) $("#hits").hidden = true; });
+
+/* ---------- Date range extract (Malik 7 Dec 2026: pick From / To like the Idealpos date-range reports; week = Sun-Sat) ---------- */
+const E = D.ext || null;
+const ESIGN = {rec: 1, tin: 1, cin: 1, tout: -1, sold: -1, waste: -1, own: -1, ret: -1, cout: -1};
+const KLAB = {rec: "Received from suppliers", tin: "Transfers in", cin: "Count corrections in", tout: "Transfers out", sold: "Sold (till)",
+              waste: "Waste / breakage", own: "Owner use", ret: "Returned to supplier", cout: "Count corrections out"};
+const UW = {shot: "tots", glass: "glasses", stick: "sticks", each: "", "-": "", unit: ""};
+const r2 = (x) => Math.round((x || 0) * 100) / 100;
+const q3 = (x) => Math.round((x || 0) * 1000) / 1000;
+const qtxt = (i, q) => { if (!q || Math.abs(q) < 1e-9) return ""; const u = UW[(E.unit || {})[i]] ?? ((E.unit || {})[i] || ""); return (q3(q) + " " + u).trim(); };
+const ecost = (i) => (E.cost || {})[i] || null;
+const MON3 = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const sday = (iso) => +iso.slice(8, 10) + " " + MON3[+iso.slice(5, 7) - 1];
+const rangeTxt = (f, t) => f === t ? dayName(f, true) : dayName(f, true) + " to " + dayName(t, true);
+function eDays(f, t) { const out = []; for (let d = f; d <= t && out.length < 400; d = addDays(d, 1)) out.push(d); return out; }
+function eFirst() {
+  const c = [E.first].concat(Object.keys(E.till || {})).filter(Boolean).sort();
+  return c[0] || D.today;
+}
+if (E) { S.rFrom = S.rFrom || wkStart(D.today); S.rTo = S.rTo || D.today; S.rPlace = S.rPlace || "ALL"; }
+
+/* Stock per place + item for the range. Opening = count that started the period + bookings up to the day before From.
+   Crossing a stock take: the book is set to the count, and the gap shows as "Stock take difference". */
+function rangeStock(from, to) {
+  const P = E.periods || [], res = {stockFrom: null, counts: [], rows: {}};
+  if (!P.length || to < P[0].day) return res;
+  const sf = from < P[0].day ? P[0].day : from; res.stockFrom = sf;
+  const anchor = P.filter(p => p.day <= sf).pop();
+  const resets = P.filter(p => p.day > sf && p.day <= to); res.counts = resets.map(p => p.day);
+  const bal = new Map(), K = (p, i) => p + "\u0001" + i;
+  const row = (k) => { let r = res.rows[k]; if (!r) { const [p, i] = k.split("\u0001"); r = res.rows[k] = {p, i, op: 0, k: {}, diff: 0, cl: 0}; } return r; };
+  for (const [p, its] of Object.entries(anchor.op)) for (const [i, q] of Object.entries(its)) bal.set(K(p, i), q);
+  let opened = false, ri = 0;
+  const openNow = () => { if (opened) return; opened = true; for (const [k, q] of bal) row(k).op = q; };
+  const reset = (per) => {
+    const cop = new Map(); for (const [p, its] of Object.entries(per.op)) for (const [i, q] of Object.entries(its)) cop.set(K(p, i), q);
+    for (const k of new Set([...bal.keys(), ...cop.keys()])) { const d = (cop.get(k) || 0) - (bal.get(k) || 0); if (Math.abs(d) > 1e-9) row(k).diff += d; }
+    bal.clear(); for (const [k, q] of cop) bal.set(k, q);
+  };
+  for (const [d, p, i, kn, q] of E.flows) {
+    if (d < anchor.day || d > to) continue;
+    if (d >= sf) { openNow(); while (ri < resets.length && resets[ri].day <= d) reset(resets[ri++]); }
+    const k = K(p, i), kind = E.kinds[kn];
+    bal.set(k, (bal.get(k) || 0) + ESIGN[kind] * q);
+    if (d >= sf) { const r = row(k); r.k[kind] = (r.k[kind] || 0) + q; }
+  }
+  openNow(); while (ri < resets.length) reset(resets[ri++]);
+  for (const [k, q] of bal) row(k).cl = q;
+  for (const r of Object.values(res.rows)) {
+    const c = ecost(r.i); r.c = c;
+    r.v = (q) => c ? r2(q * c) : null;
+  }
+  return res;
+}
+function placeTotals(st) {
+  const T = {};
+  for (const r of Object.values(st.rows)) {
+    const t = T[r.p] || (T[r.p] = {op: 0, cl: 0, diff: 0, k: {}, nocost: 0});
+    if (!r.c) { if (Math.abs(r.op) + Math.abs(r.cl) > 1e-9) t.nocost++; continue; }
+    t.op += r.op * r.c; t.cl += r.cl * r.c; t.diff += r.diff * r.c;
+    for (const [kk, q] of Object.entries(r.k)) t.k[kk] = (t.k[kk] || 0) + q * r.c;
+  }
+  return T;
+}
+function rangeMoney(from, to) {
+  const inR = (d) => d && d >= from && d <= to;
+  const days = eDays(from, to > D.today ? D.today : to);
+  const till = {}, tl = {sl: 0, pc: 0, oc: 0, real: 0, card: 0, cash: 0, eft: 0, acc: 0, vd: 0, o: 0};
+  const noTill = [];
+  for (const d of days) { const x = (E.till || {})[d]; if (!x) { noTill.push(d); continue; } till[d] = x; for (const k in tl) tl[k] += x[k] || 0; }
+  const slips = (D.slips || []).filter(s => inR(s.day));
+  const exps = (D.expenses || []).filter(x => inR(x.day));
+  const paid = (E.paid || []).filter(p => inR(p.day));
+  const sales = (E.sales || []).filter(s => inR(s[0]));
+  const mv = (E.mv || []).filter(m => inR(m[0]));
+  const val = (i, q) => { const c = ecost(i); return c ? r2(q * c) : null; };
+  const waste = mv.filter(m => /waste|break|damage/i.test(m[1]));
+  const own = mv.filter(m => /owner/i.test(m[1]));
+  const recd = mv.filter(m => m[1] === "Delivery" && !PLACES.includes(m[3]));
+  const sum = (a, f) => a.reduce((s, x) => s + (f(x) || 0), 0);
+  const expCat = {}; for (const x of exps) expCat[x.c] = (expCat[x.c] || 0) + x.a;
+  return {days, till, tl, noTill, slips, exps, paid, sales, mv, waste, own, recd, expCat, val,
+    slipTotal: sum(slips, s => s.total), expTotal: sum(exps, x => x.a), paidTotal: sum(paid, p => p.a),
+    wasteVal: sum(waste, m => val(m[2], m[5])), ownVal: sum(own, m => val(m[2], m[5])), recVal: sum(recd, m => val(m[2], m[5])),
+    recNoCost: recd.filter(m => !ecost(m[2])).length, wasteNoCost: waste.filter(m => !ecost(m[2])).length,
+    tillItems: sum(sales.filter(s => !s[6]), s => s[4]), tillComp: sum(sales.filter(s => s[6]), s => s[4])};
+}
+
+
+/* From / To picker with quick buttons and business weeks (Sun-Sat). onpick(from, to); from = "" means everything. */
+function rangePicker(from, to, onpick, withAll) {
+  const f = el("div", "filters");
+  const pick = (label, a, b) => { const bt = el("button", null, label); bt.type = "button"; bt.setAttribute("aria-pressed", String(a === from && b === to)); bt.onclick = () => onpick(a, b); return bt; };
+  const q = el("div", "chips");
+  const wk = wkStart(D.today), lwk = addDays(wk, -7), mo = D.today.slice(0, 8) + "01";
+  if (withAll) q.append(pick("All", "", ""));
+  q.append(pick("Today", D.today, D.today), pick("Yesterday", addDays(D.today, -1), addDays(D.today, -1)),
+    pick("This week (Sun\u2013Sat)", wk, D.today), pick("Last week", lwk, addDays(lwk, 6)), pick("This month", mo, D.today));
+  if (E) for (const p of (E.periods || []).slice().reverse()) q.append(pick("Since the " + sday(p.day) + " count", p.day, D.today));
+  f.append(q);
+  const w = el("div", "chips"); w.append(el("span", "lbl", "Business weeks (Sun\u2013Sat):"));
+  const first = E ? eFirst() : ((D.expenses || []).map(x => x.day).sort()[0] || D.today);
+  const weeks = []; for (let s = wkStart(first); s <= wk; s = addDays(s, 7)) weeks.push(s);
+  for (const s of weeks.slice(-10)) { const e = addDays(s, 6); w.append(pick(sday(s) + " \u2013 " + sday(e), s, e > D.today ? D.today : e)); }
+  f.append(w);
+  const inp = (id, v, isFrom) => { const i = el("input"); i.type = "date"; i.id = id; i.value = v || ""; i.max = D.today;
+    i.onchange = () => { if (!i.value) return; let a = isFrom ? i.value : (from || i.value), b = isFrom ? (to || i.value) : i.value; if (a > b) [a, b] = [b, a]; onpick(a, b); }; return i; };
+  f.append(field("From", inp(id0() + "F", from, true)), field("To", inp(id0() + "T", to, false)));
+  return f;
+}
+let _rid = 0; const id0 = () => "rp" + (_rid++);
+
+function vRange(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Date range"));
+  if (!E) { box.append(el("div", "empty", "The date range data is not in this copy of the page yet.")); return; }
+  let from = S.rFrom, to = S.rTo; if (from > to) [from, to] = [to, from];
+  bar.append(xlButton("Download Excel", () => xlRange(from, to)));
+
+  box.append(rangePicker(from, to, (a, b) => { S.rFrom = a; S.rTo = b; render(); }));
+
+  const M = rangeMoney(from, to), ST = rangeStock(from, to), PT = placeTotals(ST);
+  box.append(el("div", "place-h", rangeTxt(from, to)));
+  const nd = eDays(from, to).length;
+  const sub = el("div", "sz", nd + " day" + (nd > 1 ? "s" : "") + (from === wkStart(from) && nd === 7 ? " \u00b7 one business week (Sunday to Saturday)" : "")); box.append(sub);
+
+  // headline cards
+  const g = el("div", "fgrid"); box.append(g);
+  const card = (title, big, lines) => { const c = el("div", "fcard"); const h = el("div", "ft"); h.append(el("span", null, title), el("b", null, big)); c.append(h);
+    for (const [a, b, dim] of lines) { const r = el("div", "fr" + (dim ? " d" : "")); r.append(el("span", null, a), el("b", null, b)); c.append(r); } g.append(c); };
+  const tillDays = Object.keys(M.till).length;
+  card("Till takings", tillDays ? R(M.tl.sl) : "no report yet", [["Police comp (not revenue)", R(M.tl.pc)], ["Other comps", R(M.tl.oc)], ["Real sales", R(M.tl.real)],
+    ["Card / Cash", R(M.tl.card) + " / " + R(M.tl.cash)], ["EFT / On account", R(M.tl.eft) + " / " + R(M.tl.acc)],
+    [tillDays + " of " + M.days.length + " days have a till report", M.noTill.length ? "missing " + M.noTill.length : "all in", true]]);
+  card("Slips (purchases)", R(M.slipTotal), [[M.slips.length + " slips", ""], ["Stock received (at cost)", R(M.recVal)], ["Expenses (gas, fuel, other)", R(M.expTotal)],
+    ...(M.recNoCost ? [[M.recNoCost + " received lines have no cost price", "", true]] : [])]);
+  card("Expenses", R(M.expTotal), Object.entries(M.expCat).sort((a, b) => b[1] - a[1]).map(([c, a]) => [c, R(a)]).concat(M.paid.length ? [["Till paid outs (cash from drawer)", R(-M.paidTotal), true]] : []));
+  card("Waste & owner use (at cost)", R(M.wasteVal + M.ownVal), [["Waste / breakage", R(M.wasteVal) + " (" + M.waste.length + " lines)"], ["Owner use", R(M.ownVal) + " (" + M.own.length + " lines)"],
+    ...(M.wasteNoCost ? [[M.wasteNoCost + " waste lines have no cost price", "", true]] : [])]);
+  if (ST.stockFrom) {
+    const tot = (f) => Object.values(PT).reduce((a, t) => a + f(t), 0);
+    card("Stock value (at cost)", R(tot(t => t.cl)), [["Opening " + sday(ST.stockFrom), R(tot(t => t.op))], ["Closing " + sday(to > D.today ? D.today : to), R(tot(t => t.cl))],
+      ...(ST.counts.length ? [["Stock take difference (" + ST.counts.map(sday).join(", ") + ")", R(tot(t => t.diff))]] : [])]);
+  }
+  if (M.sales.length) card("Till items off stock", R(M.tillItems), [[M.sales.length + " item lines booked", ""], ["Police comp lines", R(M.tillComp)],
+    ["Booked on the day the till report was loaded", "", true]]);
+
+  // per day
+  box.append(el("h3", null, "Per day"));
+  const t = el("table", "sheet"); head(t, [["Day"], ["Till takings", "num"], ["Police comp", "num hide-sm"], ["Slips", "num"], ["Expenses", "num"], ["Received at cost", "num hide-sm"], ["Waste at cost", "num hide-sm"]]);
+  const tb = t.createTBody();
+  const perDay = rangePerDay(M);
+  for (const r of perDay) { const tr = tb.insertRow(); cell(tr, dayName(r.d)); cell(tr, r.till == null ? "no report" : R(r.till), "num" + (r.till == null ? " d" : "")); cell(tr, r.pc ? R(r.pc) : "", "num hide-sm");
+    cell(tr, r.sl ? R(r.sl) : "", "num"); cell(tr, r.ex ? R(r.ex) : "", "num"); cell(tr, r.rec ? R(r.rec) : "", "num hide-sm"); cell(tr, r.ws ? R(r.ws) : "", "num hide-sm"); }
+  const tr = tb.insertRow(); tr.className = "tot"; cell(tr, "Total"); cell(tr, R(M.tl.sl), "num"); cell(tr, R(M.tl.pc), "num hide-sm"); cell(tr, R(M.slipTotal), "num"); cell(tr, R(M.expTotal), "num"); cell(tr, R(M.recVal), "num hide-sm"); cell(tr, R(M.wasteVal), "num hide-sm");
+  box.append(wrapT(t));
+
+  // stock per place
+  if (!ST.stockFrom) { box.append(el("div", "empty", "No stock count before this range, so no stock figures.")); return; }
+  box.append(el("h3", null, "Stock per place (value at cost)"));
+  if (ST.stockFrom > from) box.append(el("div", "sz", "Stock counts start " + dayName(ST.stockFrom, true) + ", so the stock part runs from that count. Money, slips and expenses cover the whole range."));
+  const pt = el("table", "sheet");
+  const cols = [["Place"], ["Opening", "num"], ["Received", "num"], ["Transfers in", "num hide-sm"], ["Transfers out", "num hide-sm"], ["Sold (till)", "num"], ["Waste", "num hide-sm"], ["Other out / corrections", "num hide-sm"]];
+  if (ST.counts.length) cols.push(["Stock take difference", "num"]);
+  cols.push(["Closing", "num"]); head(pt, cols);
+  const ptb = pt.createTBody(); const all = {op: 0, cl: 0, diff: 0, k: {}};
+  for (const k of PLACES) {
+    const x = PT[k]; if (!x) continue;
+    const other = (x.k.own || 0) + (x.k.ret || 0) + (x.k.cout || 0) - (x.k.cin || 0);
+    const r = ptb.insertRow(); r.className = "r"; r.tabIndex = 0; r.onclick = () => { S.rPlace = k; render(); setTimeout(() => { const h = document.getElementById("rItems"); if (h) h.scrollIntoView(); }, 0); };
+    cell(r, el("span", "nm lnk", k)); cell(r, R(x.op), "num"); cell(r, R(x.k.rec || 0), "num qin"); cell(r, R(x.k.tin || 0), "num hide-sm"); cell(r, R(x.k.tout || 0), "num hide-sm");
+    cell(r, R(x.k.sold || 0), "num"); cell(r, R(x.k.waste || 0), "num hide-sm"); cell(r, R(other), "num hide-sm"); if (ST.counts.length) cell(r, R(x.diff), "num"); cell(r, R(x.cl), "num");
+    all.op += x.op; all.cl += x.cl; all.diff += x.diff; for (const [kk, v] of Object.entries(x.k)) all.k[kk] = (all.k[kk] || 0) + v;
+  }
+  const at = ptb.insertRow(); at.className = "tot"; const ao = (all.k.own || 0) + (all.k.ret || 0) + (all.k.cout || 0) - (all.k.cin || 0);
+  cell(at, "All places"); cell(at, R(all.op), "num"); cell(at, R(all.k.rec || 0), "num"); cell(at, R(all.k.tin || 0), "num hide-sm"); cell(at, R(all.k.tout || 0), "num hide-sm"); cell(at, R(all.k.sold || 0), "num");
+  cell(at, R(all.k.waste || 0), "num hide-sm"); cell(at, R(ao), "num hide-sm"); if (ST.counts.length) cell(at, R(all.diff), "num"); cell(at, R(all.cl), "num");
+  box.append(wrapT(pt));
+  box.append(el("div", "sz", "Closing = Opening + Received + Transfers in \u2212 Transfers out \u2212 Sold \u2212 Waste \u2212 Other out" + (ST.counts.length ? " + Stock take difference (count minus book on the count day)." : ".") + " Items with no cost price are left out of the rands; tap a place for its items."));
+
+  // items for one place
+  const ih = el("h3", null, "Items"); ih.id = "rItems"; box.append(ih);
+  const pf = el("div", "filters"); box.append(pf);
+  pf.append(placeSeg(S.rPlace, (k) => { S.rPlace = k; render(); setTimeout(() => { const h = document.getElementById("rItems"); if (h) h.scrollIntoView(); }, 0); }, true));
+  const rows = itemRows(ST).filter(r => S.rPlace === "ALL" || r.p === S.rPlace);
+  if (S.rPlace === "ALL" && rows.length > 400) { box.append(el("div", "sz", "Pick a place to see its items (all places are in the Excel).")); return; }
+  const it = el("table", "sheet");
+  const ic = [["Item"], ["Opening", "num"], ["In", "num"], ["Out", "num hide-sm"], ["Sold", "num"], ["Waste", "num hide-sm"]];
+  if (ST.counts.length) ic.push(["Count diff", "num"]);
+  ic.push(["Closing", "num"], ["Value", "num hide-sm"]); head(it, ic);
+  const itb = it.createTBody(); let cat = null;
+  for (const r of rows) {
+    const key = (S.rPlace === "ALL" ? r.p + " \u00b7 " : "") + (r.cat || "OTHER");
+    if (key !== cat) { cat = key; const c = itb.insertRow(); c.className = "cat"; const td = c.insertCell(); td.colSpan = ic.length; td.textContent = cat; }
+    const x = itb.insertRow(); cell(x, itemLink(r.i)); cell(x, qtxt(r.i, r.op), "num"); cell(x, qtxt(r.i, r.in), "num qin"); cell(x, qtxt(r.i, r.out), "num hide-sm");
+    cell(x, qtxt(r.i, r.sold), "num"); cell(x, qtxt(r.i, r.waste), "num hide-sm"); if (ST.counts.length) cell(x, qtxt(r.i, r.diff), "num");
+    cell(x, r.cl < -1e-9 ? qtxt(r.i, r.cl) + " (check)" : qtxt(r.i, r.cl) || "0", "num"); cell(x, r.cv == null ? "" : R(r.cv), "num hide-sm");
+  }
+  box.append(rows.length ? wrapT(it) : el("div", "empty", "Nothing at this place in this range."));
+}
+function itemRows(ST) {
+  const pos = Object.fromEntries(PLACES.map((k, i) => [k, i]));
+  return Object.values(ST.rows).map(r => {
+    const k = r.k, inq = (k.rec || 0) + (k.tin || 0) + (k.cin || 0), out = (k.tout || 0) + (k.own || 0) + (k.ret || 0) + (k.cout || 0);
+    return {p: r.p, i: r.i, cat: (E.cat || {})[r.i] || "", op: r.op, rec: k.rec || 0, tin: k.tin || 0, cin: k.cin || 0, tout: k.tout || 0, own: k.own || 0, ret: k.ret || 0, cout: k.cout || 0,
+      in: inq, out, sold: k.sold || 0, waste: k.waste || 0, diff: r.diff, cl: r.cl, c: r.c, cv: r.c && r.cl > 0 ? r2(r.cl * r.c) : null,
+      any: [r.op, inq, out, k.sold, k.waste, r.diff, r.cl].some(v => v && Math.abs(v) > 1e-9)};
+  }).filter(r => r.any).sort((a, b) => (pos[a.p] ?? 99) - (pos[b.p] ?? 99) || a.cat.localeCompare(b.cat) || a.i.localeCompare(b.i));
+}
+function rangePerDay(M) {
+  return M.days.map(d => {
+    const x = M.till[d];
+    return {d, till: x ? x.sl : null, pc: x ? x.pc : 0, oc: x ? x.oc : 0, real: x ? x.real : null,
+      sl: M.slips.filter(s => s.day === d).reduce((a, s) => a + (s.total || 0), 0),
+      ex: M.exps.filter(e => e.day === d).reduce((a, e) => a + e.a, 0),
+      rec: M.recd.filter(m => m[0] === d).reduce((a, m) => a + (M.val(m[2], m[5]) || 0), 0),
+      ws: M.waste.filter(m => m[0] === d).reduce((a, m) => a + (M.val(m[2], m[5]) || 0), 0),
+      po: M.paid.filter(p => p.day === d).reduce((a, p) => a + p.a, 0)};
+  });
+}
+function xlRange(from, to) {
+  const M = rangeMoney(from, to), ST = rangeStock(from, to), PT = placeTotals(ST);
+  const label = rangeTxt(from, to), sub = "The Boma Cafe Sandton \u00b7 " + label;
+  const B = (v) => ({v, s: "b"}), BR = (v) => ({v: r2(v), s: "br"});
+  // Summary
+  const sm = [];
+  sm.push([B("Period"), label]); sm.push(["Days", M.days.length]); sm.push([]);
+  sm.push([B("TILL TAKINGS (Idealpos Sales Summary)"), ""]);
+  sm.push(["Sales (till, incl. VAT)", r2(M.tl.sl)]); sm.push(["Police comp (stock out, not revenue)", r2(M.tl.pc)]); sm.push(["Other comps", r2(M.tl.oc)]); sm.push([B("Real sales"), BR(M.tl.real)]);
+  sm.push(["Card", r2(M.tl.card)]); sm.push(["Cash", r2(M.tl.cash)]); sm.push(["EFT", r2(M.tl.eft)]); sm.push(["On account", r2(M.tl.acc)]);
+  sm.push(["Days with no till report yet", M.noTill.length ? M.noTill.map(sday).join(", ") : "none"]); sm.push([]);
+  sm.push([B("PURCHASES"), ""]); sm.push(["Slips (" + M.slips.length + ")", r2(M.slipTotal)]); sm.push(["Stock received at cost (from bookings)", r2(M.recVal)]);
+  if (M.recNoCost) sm.push(["Received lines with no cost price", M.recNoCost]); sm.push([]);
+  sm.push([B("EXPENSES"), ""]); for (const [c, a] of Object.entries(M.expCat).sort((a, b) => b[1] - a[1])) sm.push([c, r2(a)]); sm.push([B("Total expenses"), BR(M.expTotal)]);
+  if (M.paid.length) sm.push(["Till paid outs (cash from drawer)", r2(-M.paidTotal)]); sm.push([]);
+  sm.push([B("WASTE AND OWNER USE (at cost price)"), ""]); sm.push(["Waste / breakage (" + M.waste.length + " lines)", r2(M.wasteVal)]); sm.push(["Owner use (" + M.own.length + " lines)", r2(M.ownVal)]); sm.push([]);
+  if (ST.stockFrom) {
+    sm.push([B("STOCK VALUE AT COST, ALL PLACES"), ""]);
+    const tot = (f) => Object.values(PT).reduce((a, t) => a + f(t), 0);
+    if (ST.stockFrom > from) sm.push(["Stock counts start", dayName(ST.stockFrom, true)]);
+    sm.push(["Opening " + dayName(ST.stockFrom, true), r2(tot(t => t.op))]);
+    for (const k of ["rec", "tin", "tout", "sold", "waste", "own", "ret", "cin", "cout"]) sm.push([KLAB[k], r2(tot(t => t.k[k] || 0))]);
+    if (ST.counts.length) sm.push(["Stock take difference (count minus book) " + ST.counts.map(sday).join(", "), r2(tot(t => t.diff))]);
+    sm.push([B("Closing " + dayName(to > D.today ? D.today : to, true)), BR(tot(t => t.cl))]);
+  }
+  const sheets = [{name: "Summary", title: "Date range extract", sub, noFilter: true, cols: [{h: "Item", w: 52}, {h: "Amount (R)", t: "r", w: 22}], rows: sm}];
+  // Per day
+  const pd = rangePerDay(M).map(r => [r.d, dayName(r.d), r.till, r.pc || null, r.oc || null, r.real, r2(r.sl) || null, r2(r.ex) || null, r2(r.rec) || null, r2(r.ws) || null, r.po ? r2(-r.po) : null]);
+  pd.push([]); pd.push([B("TOTAL"), "", BR(M.tl.sl), BR(M.tl.pc), BR(M.tl.oc), BR(M.tl.real), BR(M.slipTotal), BR(M.expTotal), BR(M.recVal), BR(M.wasteVal), BR(-M.paidTotal)]);
+  sheets.push({name: "Per day", title: "Per day", sub, noFilter: true, cols: [{h: "Date", t: "d", w: 12}, {h: "Day", w: 16}, {h: "Till takings", t: "r", w: 14}, {h: "Police comp", t: "r", w: 12}, {h: "Other comps", t: "r", w: 12}, {h: "Real sales", t: "r", w: 14},
+    {h: "Slips", t: "r", w: 13}, {h: "Expenses", t: "r", w: 13}, {h: "Received at cost", t: "r", w: 15}, {h: "Waste at cost", t: "r", w: 13}, {h: "Paid outs", t: "r", w: 12}], rows: pd});
+  if (ST.stockFrom) {
+    // Per place
+    const pr = []; const all = {op: 0, cl: 0, diff: 0, k: {}};
+    for (const k of PLACES) { const x = PT[k]; if (!x) continue;
+      pr.push([k, r2(x.op), r2(x.k.rec), r2(x.k.tin), r2(x.k.tout), r2(x.k.sold), r2(x.k.waste), r2(x.k.own), r2(x.k.ret), r2((x.k.cin || 0) - (x.k.cout || 0)), r2(x.diff), r2(x.cl), x.nocost || null]);
+      all.op += x.op; all.cl += x.cl; all.diff += x.diff; for (const [kk, v] of Object.entries(x.k)) all.k[kk] = (all.k[kk] || 0) + v; }
+    pr.push([]); pr.push([B("ALL PLACES"), BR(all.op), BR(all.k.rec), BR(all.k.tin), BR(all.k.tout), BR(all.k.sold), BR(all.k.waste), BR(all.k.own), BR(all.k.ret), BR((all.k.cin || 0) - (all.k.cout || 0)), BR(all.diff), BR(all.cl)]);
+    sheets.push({name: "Per place", title: "Stock per place, value at cost", sub: sub + (ST.stockFrom > from ? " \u00b7 stock from the " + sday(ST.stockFrom) + " count" : ""), noFilter: true,
+      cols: [{h: "Place", w: 14}, {h: "Opening", t: "r", w: 14}, {h: "Received", t: "r", w: 13}, {h: "Transfers in", t: "r", w: 13}, {h: "Transfers out", t: "r", w: 13}, {h: "Sold (till)", t: "r", w: 13}, {h: "Waste", t: "r", w: 12},
+        {h: "Owner use", t: "r", w: 11}, {h: "Returned", t: "r", w: 11}, {h: "Corrections (net)", t: "r", w: 14}, {h: "Stock take difference", t: "r", w: 16}, {h: "Closing", t: "r", w: 14}, {h: "Items with no cost", t: "n", w: 12}], rows: pr});
+    const ir = itemRows(ST).map(r => [r.p, r.cat, r.i, UW[(E.unit || {})[r.i]] ?? ((E.unit || {})[r.i] || ""), q3(r.op), q3(r.rec), q3(r.tin), q3(r.cin), q3(r.tout), q3(r.sold), q3(r.waste), q3(r.own), q3(r.ret), q3(r.cout), q3(r.diff), q3(r.cl), r.c || null, r.c ? r2(r.cl * r.c) : null]);
+    sheets.push({name: "Stock per item", title: "Stock per item (quantities in base units)", sub, cols: [{h: "Place", w: 12}, {h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Unit", w: 8},
+      {h: "Opening", t: "n"}, {h: "Received", t: "n"}, {h: "Transfers in", t: "n"}, {h: "Corrections in", t: "n"}, {h: "Transfers out", t: "n"}, {h: "Sold (till)", t: "n"}, {h: "Waste", t: "n"}, {h: "Owner use", t: "n"}, {h: "Returned", t: "n"}, {h: "Corrections out", t: "n"},
+      {h: "Stock take diff", t: "n"}, {h: "Closing", t: "n"}, {h: "Cost per unit", t: "r", w: 12}, {h: "Closing value", t: "r", w: 13}], rows: ir});
+  }
+  // Slips
+  const sr = []; for (const s of M.slips.slice().sort((a, b) => a.day.localeCompare(b.day))) for (const l of s.lines) sr.push([s.day, s.shop, s.slip, l.i, typeof l.q === "number" ? l.q : null, l.e, l.a, s.total]);
+  const bySlip = M.slips.slice().sort((a, b) => a.day.localeCompare(b.day)).map(s => [s.day, s.shop, s.slip, s.lines.length, s.total]);
+  bySlip.push([]); bySlip.push([B("TOTAL"), "", "", "", BR(M.slipTotal)]);
+  sheets.push({name: "Slips", title: "Slips (one line per slip)", sub, cols: [{h: "Date", t: "d", w: 12}, {h: "Shop", w: 26}, {h: "Slip", w: 50}, {h: "Lines", t: "n"}, {h: "Slip total", t: "r", w: 13}], rows: bySlip});
+  sheets.push({name: "Slip lines", title: "Slip lines", sub, cols: [{h: "Date", w: 12, t: "d"}, {h: "Shop", w: 22}, {h: "Slip", w: 30}, {h: "Item", w: 40}, {h: "Qty", t: "n"}, {h: "Price each", t: "r", w: 12}, {h: "Amount", t: "r", w: 12}, {h: "Slip total", t: "r", w: 12}], rows: sr});
+  // Expenses
+  const er = M.exps.slice().sort((a, b) => a.day.localeCompare(b.day)).map(x => [x.day, x.shop, x.slip, x.c, x.i, x.a, x.pay, x.by]);
+  er.push([]); er.push([B("TOTAL"), "", "", "", "", BR(M.expTotal)]);
+  sheets.push({name: "Expenses", title: "Expenses (gas, fuel, maintenance, other)", sub, cols: [{h: "Date", w: 12, t: "d"}, {h: "Supplier", w: 20}, {h: "Slip", w: 16}, {h: "Category", w: 16}, {h: "What", w: 40}, {h: "Amount", t: "r", w: 13}, {h: "Payment", w: 10}, {h: "Bought by", w: 12}], rows: er});
+  // Till takings + paid outs
+  const tt = M.days.map(d => { const x = M.till[d]; return x ? [d, x.o, x.sl, x.pc, x.oc, x.real, x.card, x.cash, x.eft, x.acc, x.vd] : [d, "no report", null, null, null, null, null, null, null, null, null]; });
+  tt.push([]); tt.push([B("TOTAL"), M.tl.o, BR(M.tl.sl), BR(M.tl.pc), BR(M.tl.oc), BR(M.tl.real), BR(M.tl.card), BR(M.tl.cash), BR(M.tl.eft), BR(M.tl.acc), BR(M.tl.vd)]);
+  sheets.push({name: "Till takings", title: "Till takings per trading day (Idealpos Sales Summary)", sub: sub + " \u00b7 Card / cash / EFT / account include tips", noFilter: true,
+    cols: [{h: "Trading day", t: "d", w: 12}, {h: "Orders", t: "n"}, {h: "Sales (till)", t: "r", w: 13}, {h: "Police comp", t: "r", w: 12}, {h: "Other comps", t: "r", w: 12}, {h: "Real sales", t: "r", w: 13},
+      {h: "Card", t: "r", w: 12}, {h: "Cash", t: "r", w: 12}, {h: "EFT", t: "r", w: 12}, {h: "On account", t: "r", w: 12}, {h: "Voids", t: "r", w: 11}], rows: tt});
+  if (M.paid.length) { const po = M.paid.map(p => [p.day, p.t, p.k, p.a, p.by, p.c]); po.push([]); po.push([B("TOTAL"), "", "", BR(M.paidTotal)]);
+    sheets.push({name: "Paid outs", title: "Till paid outs / paid ins", sub, cols: [{h: "Trading day", t: "d", w: 12}, {h: "Time", w: 7}, {h: "Type", w: 10}, {h: "Amount", t: "r", w: 12}, {h: "By", w: 12}, {h: "Comment", w: 40}], rows: po}); }
+  // Till items booked to stock
+  if (M.sales.length) { const sl = M.sales.map(s => [s[0], s[1], s[2], s[3], s[4], s[6] ? "Police comp" : "", s[5]]); sl.push([]); sl.push([B("TOTAL"), "", "", "", BR(M.tillItems + M.tillComp)]);
+    sheets.push({name: "Till items", title: "Till item lines taken off stock", sub: sub + " \u00b7 dated the day the till report was loaded (see Till report column)",
+      cols: [{h: "Booked", t: "d", w: 12}, {h: "Place", w: 12}, {h: "Till item", w: 40}, {h: "Qty", t: "n"}, {h: "Amount", t: "r", w: 12}, {h: "Comp", w: 12}, {h: "Till report", w: 44}], rows: sl}); }
+  // Waste + owner use
+  const wo = M.waste.concat(M.own).sort((a, b) => a[0].localeCompare(b[0])).map(m => [m[0], m[1], m[3], m[2], m[5], UW[(E.unit || {})[m[2]]] ?? "", m[8] || "", M.val(m[2], m[5]) ?? "cost needed", m[6], m[7]]);
+  wo.push([]); wo.push([B("TOTAL at cost"), "", "", "", "", "", "", BR(M.wasteVal + M.ownVal)]);
+  sheets.push({name: "Waste", title: "Waste, breakage and owner use (valued at cost price)", sub, cols: [{h: "Date", t: "d", w: 12}, {h: "What", w: 16}, {h: "Place", w: 12}, {h: "Item", w: 32}, {h: "Qty", t: "n"}, {h: "Unit"}, {h: "Reason", w: 24}, {h: "Cost value", t: "r", w: 12}, {h: "By", w: 12}, {h: "Details", w: 50}], rows: wo});
+  // Movements
+  sheets.push({name: "Movements", title: "Every booking in the range", sub, cols: [{h: "Date", t: "d", w: 12}, {h: "What", w: 16}, {h: "Item", w: 34}, {h: "From", w: 20}, {h: "To", w: 14}, {h: "Qty", t: "n"}, {h: "Unit"}, {h: "By", w: 12}, {h: "Details", w: 50}],
+    rows: M.mv.slice().sort((a, b) => a[0].localeCompare(b[0])).map(m => [m[0], m[1], m[2], m[3], m[4], m[5], UW[(E.unit || {})[m[2]]] ?? "", m[6], m[7]])});
+  const fn = "Boma Extract " + from + (from === to ? "" : " to " + to) + ".xlsx";
+  return [fn, sheets];
+}
+
+/* ---------- Excel download ---------- */
+const XL = (() => {
+  const enc = new TextEncoder();
+  const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+  const crc32 = (b) => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+  function zip(files) {
+    const parts = [], central = []; let off = 0;
+    const u16 = (v) => [v & 255, (v >>> 8) & 255], u32 = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+    const d = new Date(), dt = ((d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1)), dd = (((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate());
+    for (const [name, text] of files) {
+      const nm = enc.encode(name), data = enc.encode(text), c = crc32(data);
+      const common = [...u16(20), ...u16(0x0800), ...u16(0), ...u16(dt), ...u16(dd), ...u32(c), ...u32(data.length), ...u32(data.length), ...u16(nm.length), ...u16(0)];
+      const local = new Uint8Array([...u32(0x04034b50), ...common]);
+      parts.push(local, nm, data);
+      central.push(new Uint8Array([...u32(0x02014b50), ...u16(20), ...common, ...u16(0), ...u16(0), ...u16(0), ...u32(0), ...u32(off)]), nm);
+      off += local.length + nm.length + data.length;
+    }
+    const csize = central.reduce((a, b) => a + b.length, 0);
+    const end = new Uint8Array([...u32(0x06054b50), ...u16(0), ...u16(0), ...u16(files.length), ...u16(files.length), ...u32(csize), ...u32(off), ...u16(0)]);
+    return new Blob([...parts, ...central, end], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+  }
+  const esc = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const colL = (i) => { let s = ""; i++; while (i) { const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  // styles: 0 normal, 1 header, 2 money, 3 title, 4 sub, 5 bold, 6 bold money, 7 qty, 8 red text, 9 amber text
+  const STY = {h: 1, r: 2, title: 3, sub: 4, b: 5, br: 6, n: 7, out: 8, low: 9, check: 8, d: 10, prep: 11};
+  const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">'
+    + '<numFmts count="3"><numFmt numFmtId="164" formatCode="&quot;R&quot;\\ #,##0.00;\\-&quot;R&quot;\\ #,##0.00"/><numFmt numFmtId="165" formatCode="#,##0.##"/><numFmt numFmtId="166" formatCode="d mmm yyyy"/></numFmts>'
+    + '<fonts count="7"><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF5B5550"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFC0262D"/><name val="Calibri"/></font><font><b/><sz val="10"/><color rgb="FFB26A00"/><name val="Calibri"/></font><font><i/><sz val="7"/><color rgb="FF8A847E"/><name val="Calibri"/></font></fonts>'
+    + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFEDEAE7"/><bgColor indexed="64"/></patternFill></fill></fills>'
+    + '<borders count="2"><border/><border><bottom style="medium"><color rgb="FF111111"/></bottom></border></borders>'
+    + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="12">'
+    + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1"/>'
+    + '<xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="164" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1" applyNumberFormat="1"/>'
+    + '<xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="0" fontId="4" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="0" fontId="5" fillId="0" borderId="0" xfId="0" applyFont="1"/>'
+    + '<xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/>'
+    + '<xf numFmtId="0" fontId="6" fillId="0" borderId="0" xfId="0" applyFont="1" applyAlignment="1"><alignment horizontal="right"/></xf>'
+    + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  // a cell: plain value, or {v, s} with s a STY key; column type "r" money, "n" number
+  function sheetXml(sh) {
+    const rows = [], widths = sh.cols.map(c => Math.max(8, Math.min(60, (c.w || String(c.h).length + 2))));
+    let r = 1;
+    const put = (cells) => {
+      const xs = cells.map((c, i) => {
+        if (c == null || c === "") return "";
+        let v = c, s = 0; if (typeof c === "object") { v = c.v; s = STY[c.s] || 0; if (v == null || v === "") return s ? `<c r="${colL(i)}${r}" s="${s}"/>` : ""; }
+        const ref = colL(i) + r;
+        if (typeof v === "number" && isFinite(v)) return `<c r="${ref}"${s ? ` s="${s}"` : ""}><v>${v}</v></c>`;
+        const str = String(v); if (str.length + 2 > widths[i] && r > 3) widths[i] = Math.min(60, str.length + 2);
+        return `<c r="${ref}" t="inlineStr"${s ? ` s="${s}"` : ""}><is><t xml:space="preserve">${esc(str)}</t></is></c>`;
+      }).join("");
+      rows.push(`<row r="${r}">${xs}</row>`); r++;
+    };
+    put([{v: sh.title, s: "title"}]);
+    put([{v: sh.sub || ("The Boma Cafe Sandton · Updated " + D.updated), s: "sub"}]);
+    put([]);
+    const hr = r; put(sh.cols.map(c => ({v: c.h, s: "h"})));
+    for (const row of sh.rows) put(row.map((v, i) => {
+      if (v && typeof v === "object") return v;
+      const t = sh.cols[i].t;
+      if (t === "d" && /^\d{4}-\d\d-\d\d$/.test(v || "")) return {v: Math.round((Date.UTC(+v.slice(0, 4), +v.slice(5, 7) - 1, +v.slice(8, 10)) - Date.UTC(1899, 11, 30)) / 864e5), s: "d"};
+      return t === "r" && typeof v === "number" ? {v, s: "r"} : t === "n" && typeof v === "number" ? {v, s: "n"} : v;
+    }));
+    put([]); put(sh.cols.map((c, i) => i === sh.cols.length - 1 ? {v: "Prepared by Christopher", s: "prep"} : ""));
+    const last = colL(sh.cols.length - 1);
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+      + `<sheetViews><sheetView workbookViewId="0"><pane ySplit="${hr}" topLeftCell="A${hr + 1}" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews>`
+      + '<cols>' + widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("") + '</cols>'
+      + `<sheetData>${rows.join("")}</sheetData>`
+      + (sh.rows.length && !sh.noFilter ? `<autoFilter ref="A${hr}:${last}${hr + sh.rows.length}"/>` : "")
+      + '<pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;R&amp;7&amp;K8A847EPrepared by Christopher</oddFooter></headerFooter></worksheet>';
+  }
+  function book(sheets) {
+    const used = new Set();
+    const names = sheets.map(s => { let n = String(s.name).replace(/[\[\]:*?\/\\]/g, " ").slice(0, 31) || "Sheet"; let k = n, i = 2; while (used.has(k.toLowerCase())) k = n.slice(0, 28) + " " + i++; used.add(k.toLowerCase()); return k; });
+    const files = [
+      ["[Content_Types].xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'
+        + sheets.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("") + '</Types>'],
+      ["_rels/.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+      ["xl/workbook.xml", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>'
+        + names.map((n, i) => `<sheet name="${esc(n)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("") + '</sheets>'
+        + (sheets.some(s => s.rows.length && !s.noFilter) ? '<definedNames>' + sheets.map((s, i) => s.rows.length && !s.noFilter ? `<definedName name="_xlnm._FilterDatabase" localSheetId="${i}" hidden="1">'${esc(names[i]).replace(/'/g, "''")}'!$A$4:$${colL(s.cols.length - 1)}$${4 + s.rows.length}</definedName>` : "").join("") + '</definedNames>' : "")
+        + '</workbook>'],
+      ["xl/_rels/workbook.xml.rels", '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        + sheets.map((_, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")
+        + `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`],
+      ["xl/styles.xml", styles],
+    ];
+    sheets.forEach((s, i) => files.push([`xl/worksheets/sheet${i + 1}.xml`, sheetXml(s)]));
+    return zip(files);
+  }
+  return {book};
+})();
+
+const fileDay = () => D.today;
+function b64Blob(b64) {
+  const bin = atob(b64); const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return new Blob([u], {type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
+}
+async function saveXlsx(filename, sheets, msgEl) {
+  const blob = sheets instanceof Blob ? sheets : XL.book(sheets);
+  const say = (t) => { if (msgEl) msgEl.textContent = t; };
+  let dl = null;
+  if (window.claude && typeof window.claude.use === "function") { try { dl = await window.claude.use("downloads"); } catch (e) { dl = null; } }
+  if (dl) {
+    try { await dl.save({filename, data: blob}); say("Saved " + filename + "."); }
+    catch (e) { const c = e && e.code; say(c === "declined" ? "" : c === "rate_limited" ? "Please wait a moment and try again." : "This file can't be saved here. Open the stock website to download it."); }
+    return;
+  }
+  if (window.claude && !window.CAN_PRINT) { say("This file can't be saved here. Open the stock website to download it."); return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  say("Downloaded " + filename + ".");
+}
+function xlButton(label, make) {
+  const w = el("span", "xlw"); const b = el("button", "btn xl", label); b.type = "button";
+  const m = el("span", "sz xlmsg"); m.setAttribute("role", "status");
+  b.onclick = () => { m.textContent = "Preparing…"; try { const [fn, sheets] = make(); saveXlsx(fn, sheets, m); } catch (e) { m.textContent = "Could not make the file."; } };
+  w.append(b, m); return w;
+}
+
+// ---- sheet builders
+const stName = (st) => st === "ok" ? "In stock" : LABEL[st];
+const stCell = (st) => ({v: stName(st), s: st === "out" || st === "check" ? "out" : st === "low" ? "low" : ""});
+function xlPlace(p, all) {
+  let rows = rowsFor(p); if (!all) rows = rows.filter(r => !["none", "blank"].includes(r.v.st));
+  const out = []; let tot = 0;
+  for (const r of rows) {
+    const n = r.v.n || []; tot += r.v.v || 0;
+    out.push([r.cat, r.name, r.it.s, r.it.u, n[0], n[1], n[2], n[3], n[4], ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q,
+      r.it.co || null, r.it.se || null, r.v.v || null, stCell(r.v.st), (r.v.st === "low" || r.v.st === "ok") && r.v.d != null ? r.v.d : null]);
+  }
+  out.push([]); out.push([{v: "PLACE TOTAL (stock value at cost)", s: "b"}, "", "", "", "", "", "", "", "", "", "", "", {v: Math.round(tot * 100) / 100, s: "br"}]);
+  return {name: p.k, title: "Stock sheet · " + p.name, sub: "The Boma Cafe Sandton · Period from " + D.since + " · Updated " + D.updated, noFilter: false,
+    cols: [{h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size", w: 9}, {h: "Unit", w: 8}, {h: "Opening", t: "n"}, {h: "Received", t: "n"}, {h: "Sold (till)", t: "n"}, {h: "Other out", t: "n"}, {h: "Closing", t: "n"},
+      {h: "Closing (bottles / packs)", w: 22}, {h: "Cost per unit", t: "r", w: 13}, {h: "Selling per unit", t: "r", w: 14}, {h: "Value at cost", t: "r", w: 14}, {h: "Status", w: 14}, {h: "Days left", t: "n"}],
+    rows: out};
+}
+function xlSummary() {
+  const rows = D.places.map(p => { const c = counts(p.k); const v = rowsFor(p).reduce((a, r) => a + (r.v.v || 0), 0); return [p.name, p.items.length, c.ok, c.low, c.out, c.check, Math.round(v * 100) / 100]; });
+  const t = rows.reduce((a, r) => a + r[6], 0);
+  rows.push([]); rows.push([{v: "ALL PLACES", s: "b"}, "", "", "", "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
+  return {name: "Summary", title: "Stock summary", sub: "The Boma Cafe Sandton · Period from " + D.since + " · Updated " + D.updated, noFilter: true,
+    cols: [{h: "Place", w: 28}, {h: "Items", t: "n"}, {h: "In stock", t: "n"}, {h: "Running low", t: "n", w: 12}, {h: "Out of stock", t: "n", w: 12}, {h: "Check", t: "n"}, {h: "Stock value at cost", t: "r", w: 18}], rows};
+}
+function xlAttention() {
+  const rows = [];
+  for (const p of D.places) for (const r of rowsFor(p).filter(r => ["out", "low", "check"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name)))
+    rows.push([p.k, r.cat, r.name, r.it.s, r.v.n ? r.v.n[4] : null, r.v.q, r.it.u, stCell(r.v.st), r.v.d != null && r.v.st === "low" ? r.v.d : null]);
+  return {name: "Out and running low", title: "Out of stock and running low", cols: [{h: "Place", w: 12}, {h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size"}, {h: "Left", t: "n"}, {h: "Left (bottles / packs)", w: 20}, {h: "Unit"}, {h: "Status", w: 14}, {h: "Days left", t: "n"}], rows};
+}
+function xlMoves(ms, title) {
+  return {name: "Movements", title: title || "Movements",
+    cols: [{h: "Date", w: 12, t: "d"}, {h: "Time", w: 7}, {h: "Item", w: 34}, {h: "What", w: 16}, {h: "From", w: 20}, {h: "To", w: 14}, {h: "Qty", t: "n"}, {h: "Qty (bottles / packs)", w: 18}, {h: "Unit"}, {h: "By", w: 12}, {h: "Details", w: 50}],
+    rows: ms.map(m => [m.day, m.t || "", m.i, m.w, m.f, m.to, typeof m.n === "number" ? m.n : null, m.q, (D.items[m.i] || {}).u || "", m.by, m.d])};
+}
+function xlSales() {
+  const ms = D.moves.filter(m => m.w === "Till sales");
+  return {name: "Till sales", title: "Till sales", cols: [{h: "Date", w: 12, t: "d"}, {h: "Place", w: 12}, {h: "Item", w: 34}, {h: "Qty", t: "n"}, {h: "Qty (bottles / packs)", w: 18}, {h: "Unit"}],
+    rows: ms.map(m => [m.day, m.f, m.i, typeof m.n === "number" ? m.n : null, m.q, (D.items[m.i] || {}).u || ""])};
+}
+function xlExpenses() {
+  const X = D.expenses || []; const t = X.reduce((a, x) => a + (x.a || 0), 0);
+  const rows = X.map(x => [x.day, x.shop, x.slip, x.c, x.i, x.a, x.pay, x.by]);
+  rows.push([]); rows.push([{v: "TOTAL", s: "b"}, "", "", "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
+  return {name: "Expenses", title: "Expenses", cols: [{h: "Date", w: 12, t: "d"}, {h: "Supplier", w: 20}, {h: "Slip", w: 16}, {h: "Category", w: 16}, {h: "What", w: 40}, {h: "Amount", t: "r", w: 13}, {h: "Payment", w: 10}, {h: "Bought by", w: 12}], rows};
+}
+function xlSlips() {
+  const rows = [];
+  for (const s of D.slips.slice().sort((a, b) => (b.day || "").localeCompare(a.day || ""))) for (const l of s.lines) rows.push([s.day, s.shop, s.slip, l.i, typeof l.q === "number" ? l.q : l.q, l.e, l.a, s.total]);
+  return {name: "Slips", title: "Slips", cols: [{h: "Date", w: 12, t: "d"}, {h: "Shop", w: 22}, {h: "Slip", w: 16}, {h: "Item", w: 40}, {h: "Qty", t: "n"}, {h: "Price each", t: "r", w: 12}, {h: "Amount", t: "r", w: 12}, {h: "Slip total", t: "r", w: 12}], rows};
+}
+function xlFull() {
+  if (D.bossXlsx) return ["Boma Stock Sheet for Boss " + fileDay() + ".xlsx", b64Blob(D.bossXlsx)];
+  const sh = [xlSummary(), xlAttention()].concat(D.places.map(p => xlPlace(p, false))).concat([xlMoves(D.moves), xlSales(), xlExpenses(), xlSlips()]).concat(D.equip && D.equip.sections ? [xlEquip()] : []).concat(D.bookings && D.bookings.events && D.bookings.events.length ? xlBookings() : []);
+  return ["Boma Stock Report " + fileDay() + ".xlsx", sh];
+}
+function xlBuy() {
+  const rows = BUY.list.map(r => { const it = D.items[r.n] || {}; const pr = unitPrice(it); return [it.sup || "", r.n, r.q, plural(it.bu || "unit", r.q), pr, pr == null ? "price unknown" : Math.round(pr * r.q * 100) / 100]; })
+    .sort((a, b) => (a[0] || "zzz").localeCompare(b[0] || "zzz") || a[1].localeCompare(b[1]));
+  const t = buyTotals(); rows.push([]);
+  rows.push([{v: "ESTIMATED TOTAL", s: "b"}, "", "", "", "", {v: Math.round(t.total * 100) / 100, s: "br"}]);
+  const bud = parseFloat(String(BUY.budget).replace(/[^\d.]/g, ""));
+  if (bud > 0) { rows.push(["Budget", "", "", "", "", {v: bud, s: "r"}]); rows.push([t.total > bud ? "Over budget" : "Left from budget", "", "", "", "", {v: Math.round(Math.abs(bud - t.total) * 100) / 100, s: "r"}]); }
+  return ["Boma Buy List " + fileDay() + ".xlsx", [{name: "Buy list", title: "Buy list", noFilter: true, sub: "The Boma Cafe Sandton · " + dayName(D.today, true) + (BUY.who ? " · For: " + BUY.who : ""),
+    cols: [{h: "Supplier", w: 22}, {h: "Item", w: 34}, {h: "Qty", t: "n"}, {h: "Unit", w: 14}, {h: "Price each", t: "r", w: 13}, {h: "Estimate", t: "r", w: 14}], rows}]];
+}
+
+/* ---------- Roster: read-only copy of the Staff register roster (staff + roster tables) ---------- */
+const RSH = {M: ["Morning", "09:00–17:30", "AM"], S: ["Second", "13:00–Late", "PM"], F: ["Full day", "09:00–Late", "Full"], O: ["Off", "Day off", "Off"]};
+const RSECS = ["Main Bar", "Bus Bar", "Bisou", "Kitchen", "Pizza", "Scullery", "Waiters", "Security", "Maintenance", "Braai Box", "Management", "Other"];
+const RO = {data: D.roster || null, live: false, tried: false, week: null, sec: "ALL"};
+const rIso = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const rAdd = (iso, n) => { const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return rIso(d); };
+const rMon = (iso) => { const d = new Date(iso + "T12:00:00"); return rAdd(iso, -((d.getDay() + 6) % 7)); };
+const rToday = () => { try { return new Date().toLocaleDateString("en-CA", {timeZone: "Africa/Johannesburg"}); } catch (e) { return D.today; } };
+const rShort = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", {weekday: "short", day: "numeric"});
+const rDM = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short"});
+function rChip(k) { const s = el("span", "sh s-" + k, RSH[k] ? RSH[k][2] : k); if (RSH[k]) s.title = RSH[k][0] + (k === "O" ? "" : " " + RSH[k][1]); return s; }
+async function rLive() {   // website copy: read the roster straight from the database when this login may see it
+  RO.tried = true;
+  let sb = null; try { sb = typeof SB !== "undefined" ? SB : null; } catch (e) {}
+  if (!sb) return false;
+  try {
+    const st = await sb.from("staff").select("id,name,section,position,active,sort");
+    if (st.error || !st.data || !st.data.length) return false;
+    const since = rAdd(rMon(rToday()), -35), rows = [];
+    for (let p = 0; p < 20; p++) {
+      const r = await sb.from("roster").select("staff_id,day,shift,note").gte("day", since).order("day").order("staff_id").range(p * 1000, p * 1000 + 999);
+      if (r.error) return false;
+      rows.push(...r.data); if (r.data.length < 1000) break;
+    }
+    RO.data = {staff: st.data.map(s => ({id: s.id, n: s.name, sec: s.section || "Other", pos: s.position || "", a: !!s.active, o: s.sort == null ? s.id : s.sort})),
+               rows: rows.map(r => [r.staff_id, String(r.day).slice(0, 10), r.shift, r.note || ""]), asof: ""};
+    RO.live = true; return true;
+  } catch (e) { return false; }
+}
+function rWeek(mon) {
+  const R = RO.data, days = [0, 1, 2, 3, 4, 5, 6].map(i => rAdd(mon, i));
+  const map = new Map(); for (const [id, d, s, nt] of R.rows) if (d >= days[0] && d <= days[6]) map.set(id + "|" + d, {s, nt});
+  const has = (p) => days.some(d => map.has(p.id + "|" + d));
+  const so = (s) => { const i = RSECS.indexOf(s); return i < 0 ? 99 : i; };
+  const ppl = R.staff.slice().sort((a, b) => so(a.sec) - so(b.sec) || a.sec.localeCompare(b.sec) || a.o - b.o || a.id - b.id);
+  const rosSecs = new Set(ppl.filter(has).map(p => p.sec));
+  const people = ppl.filter(p => rosSecs.has(p.sec) && (p.a || has(p)));
+  const noRos = [...new Set(ppl.filter(p => p.a && !rosSecs.has(p.sec)).map(p => p.sec))];
+  return {days, map, people, noRos};
+}
+function vRoster(box) {
+  const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Staff roster"));
+  const body = el("div"); box.append(body);
+  if (!RO.tried) { rLive().then(ok => { if (ok && S.view === "roster") render(); }); }
+  if (!RO.data || !RO.data.staff) { body.append(el("div", "empty", "No roster loaded yet.")); return; }
+  const today = rToday(), cur = rMon(today);
+  const weeks = [...new Set(RO.data.rows.map(r => rMon(r[1])))].sort();
+  if (!RO.week) RO.week = weeks.includes(cur) || !weeks.length ? cur : (weeks.filter(w => w <= cur).pop() || weeks[0]);
+  const lo = weeks.length ? (weeks[0] < cur ? weeks[0] : cur) : cur, hi = weeks.length ? (weeks[weeks.length - 1] > cur ? weeks[weeks.length - 1] : cur) : cur;
+  const W = rWeek(RO.week);
+  bar.append(xlButton("Download Excel", () => ["Boma Roster " + RO.week + ".xlsx", [xlRoster(W)]]));
+
+  const nav = el("div", "rnav"); body.append(nav);
+  const prev = el("button", "btn", "‹ Previous week"); prev.type = "button"; prev.disabled = RO.week <= lo; prev.onclick = () => { RO.week = rAdd(RO.week, -7); render(); };
+  const next = el("button", "btn", "Next week ›"); next.type = "button"; next.disabled = RO.week >= hi; next.onclick = () => { RO.week = rAdd(RO.week, 7); render(); };
+  nav.append(prev, el("b", null, rDM(W.days[0]) + " – " + rDM(W.days[6])), next);
+  if (RO.week !== cur) { const t = el("button", "btn", "This week"); t.type = "button"; t.onclick = () => { RO.week = cur; render(); }; nav.append(t); }
+
+  const onDuty = (d, list) => list.filter(p => { const r = W.map.get(p.id + "|" + d); return r && r.s !== "O"; }).length;
+  const facts = el("div", "facts"); body.append(facts);
+  const fx = [["People on the roster ", String(W.people.filter(p => W.days.some(d => W.map.has(p.id + "|" + d))).length)]];
+  if (W.days.includes(today)) fx.push(["On duty today ", String(onDuty(today, W.people))]);
+  fx.push([RO.live ? "Live from the Staff register" : "From the Staff register, as of ", RO.live ? "" : (RO.data.asof || D.updated)]);
+  for (const [l, v] of fx) { const s = el("span", null, l); if (v) s.append(el("b", null, v)); facts.append(s); }
+
+  const key = el("div", "rkey"); body.append(key);
+  for (const k of ["M", "S", "F", "O"]) { const s = el("span"); s.append(rChip(k), " " + (k === "O" ? "Day off" : RSH[k][0] + " " + RSH[k][1])); key.append(s); }
+
+  if (!W.people.length) { body.append(el("div", "empty", "No roster for this week yet. The roster is made on the Staff register.")); return; }
+
+  // who is on today, by shift
+  if (W.days.includes(today)) {
+    const card = el("div", "card rtoday"); body.append(card);
+    const hd = el("div", "hd"); card.append(hd); const l = el("div"); hd.append(l);
+    l.append(el("h2", null, "Today, " + dayName(today, true)));
+    l.append(el("div", "meta", onDuty(today, W.people) + " on duty"));
+    const bd = el("div", "bd"); card.append(bd);
+    for (const k of ["M", "F", "S", "O"]) {
+      const who = W.people.filter(p => { const r = W.map.get(p.id + "|" + today); return r && r.s === k; });
+      if (!who.length) continue;
+      const sec = el("div", "rs"); bd.append(sec);
+      const h = el("h3"); h.append(rChip(k), " " + RSH[k][0], el("span", null, (k === "O" ? "" : RSH[k][1] + " · ") + who.length)); sec.append(h);
+      const by = new Map(); for (const p of who) { if (!by.has(p.sec)) by.set(p.sec, []); by.get(p.sec).push(p.n); }
+      for (const [s, ns] of by) { const r = el("div", "rl"); r.append(el("span", null, s + ": "), ns.join(", ")); sec.append(r); }
+    }
+  }
+
+  // section picker + weekly grid
+  const secs = [...new Set(W.people.map(p => p.sec))];
+  const chips = el("div", "chips"); chips.style.marginTop = "18px"; body.append(chips);
+  for (const s of ["ALL"].concat(secs)) { const b = el("button", null, s === "ALL" ? "All sections" : s); b.type = "button"; b.setAttribute("aria-pressed", String(RO.sec === s)); b.onclick = () => { RO.sec = s; render(); }; chips.append(b); }
+  if (RO.sec !== "ALL" && !secs.includes(RO.sec)) RO.sec = "ALL";
+  const ppl = W.people.filter(p => RO.sec === "ALL" || p.sec === RO.sec);
+  const t = el("table", "ros"); const hr = t.createTHead().insertRow();
+  hr.append(el("th", null, "Name"));
+  for (const d of W.days) hr.append(el("th", d === today ? "td" : "", rShort(d)));
+  const tb = t.createTBody(); let sec = null; const notes = [];
+  for (const p of ppl) {
+    if (p.sec !== sec) { sec = p.sec; const tr = tb.insertRow(); tr.className = "cat"; const td = tr.insertCell(); td.append(sec, el("span", null, " · on duty")); for (const d of W.days) { const c = tr.insertCell(); c.textContent = onDuty(d, W.people.filter(x => x.sec === sec)); c.title = "On duty"; c.className = d === today ? "td" : ""; } }
+    const tr = tb.insertRow(); const a = tr.insertCell(); a.append(el("div", "nm", p.n)); if (p.pos) a.append(el("div", "sz", p.pos));
+    for (const d of W.days) {
+      const r = W.map.get(p.id + "|" + d); const c = tr.insertCell(); if (d === today) c.className = "td";
+      if (!r) { c.append(el("span", "d", "–")); continue; }
+      c.append(rChip(r.s));
+      if (r.nt) { c.append(el("span", "nt", "*")); c.title = r.nt; notes.push([p, d, r.nt]); }
+    }
+  }
+  const tr = tb.insertRow(); tr.className = "tot"; tr.insertCell().textContent = "On duty";
+  for (const d of W.days) { const c = tr.insertCell(); c.textContent = onDuty(d, ppl); if (d === today) c.className = "td"; }
+  body.append(wrapT(t));
+  if (notes.length) {
+    const nb = el("div", "rnotes"); body.append(nb); nb.append(el("h3", null, "Notes (*)"));
+    const g = new Map(); for (const [p, d, n] of notes) { const k = p.id + "|" + n; if (!g.has(k)) g.set(k, [p, n, []]); g.get(k)[2].push(rShort(d)); }
+    for (const [p, n, ds] of g.values()) { const r = el("div"); r.append(el("b", null, p.n), " (" + p.sec + ", " + ds.join(", ") + "): " + n); nb.append(r); }
+  }
+  if (W.noRos.length) body.append(el("div", "shnote", "No roster this week for: " + W.noRos.join(", ") + "."));
+  body.append(el("div", "shnote", "View only. To change a shift, use the Staff register."));
+}
+function xlRoster(W) {
+  const rows = []; let sec = null;
+  for (const p of W.people) {
+    if (p.sec !== sec) { sec = p.sec; rows.push([{v: sec.toUpperCase(), s: "b"}]); }
+    const ns = [];
+    rows.push([p.sec, p.n, p.pos].concat(W.days.map(d => { const r = W.map.get(p.id + "|" + d); if (r && r.nt) ns.push(rShort(d) + ": " + r.nt); return r ? (RSH[r.s] ? RSH[r.s][0] + (r.s === "O" ? "" : " " + RSH[r.s][1]) : r.s) : ""; }), [ns.join("; ")]));
+  }
+  rows.push([]);
+  rows.push([{v: "ON DUTY", s: "b"}, "", ""].concat(W.days.map(d => W.people.filter(p => { const r = W.map.get(p.id + "|" + d); return r && r.s !== "O"; }).length), [""]));
+  return {name: "Roster", title: "Staff roster · " + dayName(W.days[0], true) + " to " + dayName(W.days[6], true), noFilter: true,
+    sub: "The Boma Cafe Sandton · Morning 09:00–17:30 · Second 13:00–Late · Full day 09:00–Late",
+    cols: [{h: "Section", w: 14}, {h: "Name", w: 16}, {h: "Position", w: 14}].concat(W.days.map(d => ({h: rShort(d), w: 19}))).concat([{h: "Notes", w: 40}]), rows};
+}
+
+/* ---------- Router ---------- */
+const VIEWS = {overview: vOverview, sheets: vSheets, day: vDay, range: vRange, movements: vMoves, slips: vSlips, expenses: vExpenses, damages: vDamages, equipment: vEquipment, roster: vRoster, bookings: vBookings, buy: vBuy};
+function render() {
+  const box = $("#view"); box.textContent = "";
+  document.querySelector(".wrap").classList.toggle("wide", S.view === "sheets");
+  VIEWS[S.view](box);
+  if(S.view==='buy'&&!section.admin){
+    box.querySelectorAll('input:not([type=search]),#buyFind').forEach(e=>e.disabled=true);
+    box.querySelectorAll('button').forEach(e=>{if(/^(remove|clear|add|update|change|set)/i.test(e.textContent.trim()))e.hidden=true});
+    box.prepend(el('p','msg','View only · The buy list is saved on this device.'));
+  }
+  document.querySelectorAll("#menu a").forEach(a => { if (a.dataset.v === S.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
+  const f = $("#foot"); f.textContent = "";
+  if (S.view === "overview") {
+    f.append(el("div", null, "Running low in the storeroom and Back Stock: less than 1 full bottle, 1 packet of cigarettes or 6 units. At the bars: less than 10 tots, 2 glasses of wine, 1 packet of cigarettes or 4 units. Kitchen and Braai Box: less than 1 kg or litre, or 2 packs or units. Kegs: the last keg. Anywhere: less than 3 days left at the pace it went out over the last week."));
+    f.append(el("div", null, "Check: the records show less than zero. Count it and correct the records."));
+  }
+  if (!D.tillSales && (S.view === "overview" || S.view === "sheets")) f.append(el("div", null, "Bar balances do not include till sales yet."));
+}
+function route() {
+  const h = (location.hash || "").replace("#", "");
+  S.view = Object.hasOwn(VIEWS,h) ? h : "overview"; render();
+}
+/* ---------- Live link (16 Dec): website copy adds NEW stock database lines on top of this snapshot ----------
+   Lines typed into the database (ChatGPT, Stock database page) that the workbook does not have yet are added to the
+   balances, movements, waste, till sales and expenses. Lines already copied into the workbook ("[DB#id]") are skipped,
+   so nothing is counted twice. If the database cannot be reached, the page keeps the figures above (last upload). */
+const LV = {n: 0, ok: false};
+const LPLACE = {storeroom: "Storeroom", main: "Main Bar", bus: "Bus Bar", bisou: "Bisou", kitchen: "Kitchen", back: "Back Stock", braai: "Braai Box"};
+const LWORD = {shot: ["btl", "tots"], glass: ["btl", "glasses"], stick: ["pkt", "sticks"]};
+function lNum(x) { return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
+function lQty(it, q) {
+  if (Math.abs(q) < 1e-9) return "0";
+  const unit = (it && it.ku) || "each", per = it && it.kp;
+  if (per && LWORD[unit]) {
+    const [big, small] = LWORD[unit], a = Math.abs(q), n = Math.floor(a / per), rest = a - n * per, parts = [];
+    if (n) parts.push(n + " " + big);
+    if (rest > 1e-9 || !n) parts.push(lNum(rest) + " " + small);
+    return (q < 0 ? "-" : "") + parts.join(" + ");
+  }
+  const u = unit === "each" || unit === "-" ? "" : unit;
+  return (lNum(q) + " " + u).trim();
+}
+function lWhat(t) {
+  t = (t || "").toLowerCase();
+  return t.startsWith("delivery") ? "Delivery" : t === "transfer" ? "Transfer" : t.startsWith("return") ? "Return to supplier"
+    : t.startsWith("correction") ? "Count correction" : (t.includes("waste") || t.includes("break")) ? "Waste / breakage" : null;
+}
+function lKind(m, side) {   // same as extract_data.kind_of
+  const t = (m.type || "").toLowerCase();
+  if (side === "to") return t.startsWith("delivery") ? (m.from_place ? "tin" : "rec") : t.startsWith("correction") ? "cin" : "tin";
+  if (t === "transfer") return "tout";
+  if (t.includes("waste") || t.includes("break")) return "waste";
+  if (t.startsWith("owner")) return "own";
+  if (t.startsWith("return")) return "ret";
+  if (t.startsWith("correction")) return "cout";
+  return "tout";
+}
+function lItem(pid, P) {
+  let name = D.live.pid[pid];
+  if (!name && P[pid]) { name = P[pid].name; D.live.pid[pid] = name; }
+  if (!name) return null;
+  if (!D.items[name]) {
+    const p = P[pid] || {}, per = p.units_per_pack || (p.unit === "shot" ? 30 : p.unit === "glass" ? 3 : p.unit === "stick" ? 20 : null);
+    D.items[name] = {n: name, c: p.category || "OTHER", s: p.size || "", p: {}, u: p.unit || "", co: p.cost, se: p.sell,
+                     ku: p.unit || "each", kp: ["shot", "glass", "stick"].includes(p.unit) ? per : null, pc: p.cost || null,
+                     bu: "unit", bf: 1, sup: p.supplier || ""};
+  }
+  return name;
+}
+function lEntry(name, pk) {
+  const it = D.items[name];
+  if (!it.p[pk]) {
+    it.p[pk] = {q: "0", st: "none", c: "", o: "0", i: "0", x: "0", so: "0", ot: "0", v: null, d: null, n: [0, 0, 0, 0, 0], mn: 1, pu: 0};
+    const pl = D.places.find(p => p.k === pk);
+    if (pl && !pl.items.includes(name)) { pl.items.push(name); if (!pl.cats.includes(it.c)) pl.cats.push(it.c); }
+  }
+  return it.p[pk];
+}
+function lBump(name, pk, idx, q) {   // idx 1 = in, 2 = sold, 3 = out
+  const it = D.items[name], v = lEntry(name, pk);
+  v.n[idx] = Math.round((v.n[idx] + q) * 1e6) / 1e6;
+  v.n[4] = Math.round((v.n[4] + (idx === 1 ? q : -q)) * 1e6) / 1e6;
+  const [op, fin, sold, fout, b] = v.n, had = op > 1e-9 || fin > 1e-9;
+  v.q = b < -1e-9 ? "Check" : lQty(it, b);
+  v.i = lQty(it, fin); v.so = lQty(it, sold); v.ot = lQty(it, fout); v.x = lQty(it, sold + fout);
+  v.v = b > 0 && it.pc ? Math.round(b * it.pc * 100) / 100 : null;
+  v.d = v.pu > 1e-9 && b > 0 ? Math.round(b / v.pu * 10) / 10 : null;
+  if (["nc", "nf", "blank"].includes(v.st) && Math.abs(b) < 1e-9) return;
+  v.st = b < -1e-9 ? "check" : Math.abs(b) < 1e-9 ? (had && v.mn > 0 ? "out" : "none")
+    : (b < v.mn - 1e-9 || (v.d != null && v.d < 3)) ? "low" : "ok";
+  delete v.w;
+}
+async function lAll(make) {
+  const out = [];
+  for (let p = 0; p < 50; p++) {
+    const r = await make().range(p * 1000, p * 1000 + 999);
+    if (r.error) throw r.error;
+    out.push(...r.data); if (r.data.length < 1000) break;
+  }
+  return out;
+}
+async function liveLink() {
+  let sb = null; try { sb = typeof SB !== "undefined" ? SB : null; } catch (e) {}
+  if (!sb || !D.live) return;
+  const note = (txt) => { const s = $("#upd"); s.textContent = D.updated + " \u00b7 " + txt; };
+  try {
+    const {data: ses} = await sb.auth.getSession();
+    if (!ses || !ses.session) return;
+    const per = await sb.from("current_period").select("starts");
+    if (per.error || !per.data || !per.data.length) throw per.error || new Error("no period");
+    const from = String(per.data[0].starts).slice(0, 10);
+    const [mv, sl, ex] = await Promise.all([
+      lAll(() => sb.from("movements").select("id,day,type,product_id,from_place,to_place,qty,who,notes,reason,dish,void,void_reason,created_by,created_at").eq("source", "site").gte("day", from).order("id")),
+      lAll(() => sb.from("sales_lines").select("id,day,place_id,product_id,qty,amount,till_item,comp,deducted").eq("source", "site").eq("deducted", true).gte("day", from).order("id")),
+      lAll(() => sb.from("expenses").select("id,day,supplier,slip,category,description,amount,payment,bought_by").eq("source", "site").order("id"))]);
+    const seen = new Set(D.live.mv), voidSeen = new Set(D.live.mvv), slSeen = new Set(D.live.sl), exSeen = new Set(D.live.ex);
+    const todo = [];
+    for (const m of mv) {
+      if (!seen.has(m.id) && !m.void) todo.push([m, 1]);
+      else if (seen.has(m.id) && m.void && !voidSeen.has(m.id)) todo.push([m, -1]);
+    }
+    const sales = sl.filter(s => !slSeen.has(s.id) && s.place_id && s.product_id);
+    const want = [...new Set(todo.map(([m]) => m.product_id).concat(sales.map(s => s.product_id)))].filter(id => !D.live.pid[id] || !D.items[D.live.pid[id]]);
+    const P = {};
+    if (want.length) {
+      const pr = await sb.from("products").select("id,name,size,unit,units_per_pack,cost,sell,category,supplier").in("id", want);
+      if (!pr.error) for (const p of pr.data) P[p.id] = p;
+    }
+    const E2 = D.ext || null, KI = E2 ? E2.kinds || ["rec", "tin", "cin", "tout", "sold", "waste", "own", "ret", "cout"] : null;
+    let n = 0;
+    for (const [m, sgn] of todo) {
+      const name = lItem(m.product_id, P); if (!name) continue;
+      const q = Number(m.qty) * sgn, to = LPLACE[m.to_place], fr = LPLACE[m.from_place], day = String(m.day).slice(0, 10);
+      if (to) lBump(name, to, 1, q);
+      if (fr) lBump(name, fr, 3, q);
+      const what = lWhat(m.type) || m.type, it = D.items[name];
+      const sup = what === "Delivery" && !fr ? ((m.notes || "").split(/[:,]| \d/)[0].trim().slice(0, 40) || "Supplier") : (fr || "");
+      const mvRow = {i: name, day, t: "", w: sgn < 0 ? what + " (cancelled)" : what, f: sup, to: to || "", q: lQty(it, q), by: m.who || m.created_by || "",
+                     d: (m.notes || "") + (sgn < 0 ? " [cancelled in the stock database: " + (m.void_reason || "") + "]" : ""), r: 0, n: q, live: true};
+      if (what === "Waste / breakage") { mvRow.rs = m.reason || ""; mvRow.dish = m.dish || ""; mvRow.cv = it.pc != null ? Math.round(q * it.pc * 100) / 100 : null; }
+      D.moves.push(mvRow);
+      if (E2) {
+        if (to) E2.flows.push([day, to, name, KI.indexOf(lKind(m, "to")), q]);
+        if (fr) E2.flows.push([day, fr, name, KI.indexOf(lKind(m, "from")), q]);
+        if (E2.mv) E2.mv.push([day, what, name, sup, to || "", q, m.who || "", (m.notes || "").slice(0, 160), m.reason || ""]);
+      }
+      n++;
+    }
+    for (const s of sales) {
+      const name = lItem(s.product_id, P), pk = LPLACE[s.place_id]; if (!name || !pk) continue;
+      const q = Number(s.qty), day = String(s.day).slice(0, 10);
+      lBump(name, pk, 2, q);
+      D.moves.push({i: name, day, t: "", w: "Till sales", f: pk, to: "", q: lQty(D.items[name], q), by: "", d: s.till_item || "", r: 0, n: q, live: true});
+      if (E2) E2.flows.push([day, pk, name, KI.indexOf("sold"), q]);
+      n++;
+    }
+    for (const e of ex) {
+      if (exSeen.has(e.id) || e.amount == null) continue;
+      D.expenses.push({day: String(e.day).slice(0, 10), shop: e.supplier || "", slip: e.slip || "", c: e.category || "Other", i: e.description || "",
+                       a: Math.round(Number(e.amount) * 100) / 100, pay: e.payment || "", by: e.bought_by || "", live: true});
+      n++;
+    }
+    if (n) {
+      D.tillSales = D.tillSales || sales.length > 0;
+      D.moves.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
+      D.expenses.sort((a, b) => a.day < b.day ? 1 : a.day > b.day ? -1 : 0);
+      if (E2) { E2.flows.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0); }
+      DAYS.splice(0, DAYS.length, ...[...new Set(D.moves.map(m => m.day))].sort().reverse());
+      TYPES.splice(0, TYPES.length, ...[...new Set(D.moves.map(m => m.w))].sort());
+    }
+    LV.n = n; LV.ok = true;
+    note(n ? "plus " + n + " newer line" + (n === 1 ? "" : "s") + " from the stock database (live)" : "live with the stock database");
+    if (n) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  } catch (e) {
+    note("stock database not reachable, showing the last upload");
+  }
+}
+
+// Read Back Stock from the ledger after applying the snapshot's normal live updates.
+async function syncBackStock() {
+  const note = text => { $("#upd").textContent += " · " + text; };
+  const pk = LPLACE.back;
+  if (!SB || !D.live || !D.places.some(p => p.k === pk)) return;
+  try {
+    const {data: auth} = await SB.auth.getSession();
+    if (!auth?.session) { note("sign in with a stock account for live Back Stock"); return; }
+    const [live, history, periods] = await Promise.all([
+      SB.from("stock_now").select("product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance").eq("place_id", "back"),
+      SB.from("openings").select("period_id,product_id,qty").eq("place_id", "back"),
+      SB.from("periods").select("id,starts")
+    ]);
+    if (live.error || !live.data?.length) throw live.error || new Error("Back Stock not available");
+    const fields = ["opening", "qty_in", "sold", "qty_out", "balance"];
+    if (!live.data.every(r => r.product_id && r.name && fields.every(k => r[k] != null && Number.isFinite(Number(r[k]))))) {
+      throw new Error("Incomplete Back Stock balances");
+    }
+    const names = new Map();
+    for (const r of live.data) {
+      const name = lItem(r.product_id, {[r.product_id]: r});
+      if (!name) continue;
+      names.set(r.product_id, name);
+      const it = D.items[name];
+      const v = lEntry(name, pk);
+      v.n = fields.map(k => Number(r[k]));
+      v.o = lQty(it, v.n[0]);
+      if (r.low_level != null && Number.isFinite(Number(r.low_level))) v.mn = Number(r.low_level);
+      lBump(name, pk, 1, 0);
+    }
+    // Correct only known Back Stock openings; retain the snapshot's other locations and history.
+    if (!history.error && !periods.error && D.ext?.periods) {
+      const perById = new Map((periods.data || []).map(p => [p.id, p.starts]));
+      const perByDate = new Map(D.ext.periods.map(p => [p.day, p]));
+      for (const r of history.data || []) {
+        const date = perById.get(r.period_id);
+        const per = perByDate.get(date);
+        const name = names.get(r.product_id);
+        if (!per || date < "2026-12-07" || !name || r.qty == null || !Number.isFinite(Number(r.qty))) continue;
+        const back = per.op[pk] || (per.op[pk] = {});
+        back[name] = Number(r.qty);
+      }
+    }
+    const y = window.scrollY;
+    render();
+    note("Back Stock from live database");
+    window.scrollTo(0, y);
+  } catch (e) {
+    note("live Back Stock unavailable; showing saved figures");
+  }
+}
+
+window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
+route();
+loadLiveBookings();
+liveLink().then(syncBackStock);
+
+}
+window.CAN_PRINT = true;
+const b64 = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+const SB=section?.db;
+let LOCKED;
+async function openData(key) {
+  const plain = await crypto.subtle.decrypt({name: "AES-GCM", iv: b64(LOCKED.i)}, key, b64(LOCKED.c));
+  const data = JSON.parse(new TextDecoder().decode(plain));
+  const cache = {};
+  window.PHOTO_URL = (id) => cache[id] || (cache[id] = fetch("p/" + id + ".bin").then(r => { if (!r.ok) throw new Error("missing"); return r.arrayBuffer(); })
+    .then(buf => crypto.subtle.decrypt({name: "AES-GCM", iv: new Uint8Array(buf, 0, 12)}, key, new Uint8Array(buf, 12)))
+    .then(p => URL.createObjectURL(new Blob([p], {type: "image/jpeg"}))));
+  return data;
+}
+
+async function start(){
+ try{
+ LOCKED=await section.encryptedReport();
+ const raw=section.raw();
+ const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+ raw.fill(0);
+ const data=await openData(key);
+ boot(data);
+ document.getElementById("app").hidden=false;
+ document.getElementById("loading").remove();
+ window.dispatchEvent(new Event('resize'));
+ }catch{
+ document.getElementById("loading").textContent='Could not open Live stock. Reload to retry.';
+ }
+}
+if(section)start();
+</script></body></html>
