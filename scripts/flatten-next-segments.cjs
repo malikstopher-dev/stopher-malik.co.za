@@ -41,3 +41,18 @@ if (fs.existsSync(outDir)) {
   flatten(outDir);
 }
 console.log(`Flattened ${flattened} Next.js segment payloads for static export.`);
+
+// Refresh the stock sign-in controls even when a browser has cached the old script.
+// Change only the asset URL in the generated pages, leaving both reports intact.
+const stockConfig = path.join(outDir, "stock", "db", "config.js");
+if (fs.existsSync(stockConfig)) {
+  const version = require("node:crypto").createHash("sha256")
+    .update(fs.readFileSync(stockConfig)).digest("hex").slice(0, 12);
+  for (const entry of ["index.html", "dashboard/index.html"]) {
+    const file = path.join(outDir, "stock", entry);
+    if (!fs.existsSync(file)) continue;
+    const source = fs.readFileSync(file, "utf8");
+    const output = source.replace('src="/stock/db/config.js"', `src="/stock/db/config.js?v=${version}"`);
+    if (source !== output) fs.writeFileSync(file, output);
+  }
+}
