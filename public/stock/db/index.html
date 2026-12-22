@@ -82,7 +82,7 @@ tr.void td small, tr.void td:last-child { text-decoration: none; }
 .sum { display: flex; gap: 24px; flex-wrap: wrap; margin: 14px 0; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
 footer { margin-top: 40px; font-size: .72rem; color: var(--soft); text-align: right; }
 </style>
-<link rel="stylesheet" href="/stock/site.css?v=stock-batch">
+<link rel="stylesheet" href="/stock/site.css?v=22b">
 </head>
 <body data-boma-stock>
 <script>
@@ -92,7 +92,7 @@ else {
  window.addEventListener('hashchange',()=>section.sync(location.hash.slice(1)));
  document.addEventListener('click',e=>{
    const a=e.target.closest('a[href]');if(!a||a.origin!==location.origin||a.getAttribute('href').startsWith('#'))return;
-   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard'}[a.pathname];
+   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard','/stock/staff/':'staff'}[a.pathname];
    if(target){e.preventDefault();section.navigate(target)}
  });
 }

@@ -11,7 +11,7 @@ try {
  db=window.supabase.createClient(window.BOMA_DB.url,window.BOMA_DB.anonKey);
 }catch{}
 const forms={
- login:['Sign in','Use your stock account to open all three sections.','Sign in'],
+ login:['Boma stock','One sign in for Live stock, Dashboard, Stock database and Staff register.','Sign in'],
  reset:['Reset password','Enter your account email to request a link. Username only? Ask Malik for help if you can’t sign in.','Send reset link'],
  signup:['Create account','Use your own email. New accounts need approval before they can see stock.','Sign up'],
  legacy:['Saved reports','Use the existing stock page password for view-only access to the saved reports.','View reports'],
@@ -58,55 +58,70 @@ async function shared(pw){
  const k=await crypto.subtle.importKey('raw',key,'AES-GCM',false,['decrypt']);
  try{await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes(data.i)},k,bytes(data.c))}
  catch{key.fill(0);throw Error('legacy')}
- openWorkspace({key,admin:false,uid:null,db:null,name:'Saved reports'});
+ openWorkspace({key,stock:true,staff:false,admin:false,uid:null,db:null,name:'Saved reports'});
 }
 async function account(){
  const step=++rev;
  const userResult=await db.auth.getUser();
  const u=userResult.data?.user;
  if(!u||userResult.error)throw Error('session');
- const role=await db.from('user_roles').select('name,role').eq('user_id',u.id).maybeSingle();
+ const [role,manager]=await Promise.all([db.from('user_roles').select('name,role').eq('user_id',u.id).maybeSingle(),db.rpc('is_register_manager')]);
  if(step!==rev)return;
- if(role.error)throw Error('role');
- if(!role.data){form('pending');return}
+ if(role.error||manager.error)throw Error('role');
+ const staff=manager.data===true;
+ if(!role.data){
+  // A register login opens the Staff register only, never stock.
+  if(!staff){form('pending');return}
+  const name=await db.rpc('my_name');
+  if(step!==rev)return;
+  openWorkspace({uid:u.id,name:name.data||'Manager',stock:false,staff,admin:false,db,key:null});return;
+ }
  const k=await db.rpc('stock_page_key');
  if(step!==rev)return;
  if(k.error||!k.data)throw Error('role');
  // The database authorises writes against the authenticated user ID.
- openWorkspace({uid:u.id,name:role.data.name||'Stock account',admin:role.data.role==='admin',db,key:bytes(k.data)});
+ openWorkspace({uid:u.id,name:role.data.name||'Stock account',stock:true,staff,admin:role.data.role==='admin',db,key:bytes(k.data)});
 }
+const level=()=>ctx.admin?'Editor':ctx.staff?'Manager':'View only';
 function openWorkspace(data){
  ctx=data;by('pass').value='';reveal(false);
- by('role').disabled=!data.uid;
- by('role').setAttribute('aria-label',data.uid?'My account, '+data.name+(data.admin?', Editor':', View only'):'Saved reports, view only');
- by('role').textContent=data.name+' · '+(data.admin?'Editor':'View only');
+ by('role').disabled=!data.uid||!data.stock;
+ by('role').setAttribute('aria-label',data.uid?'My account, '+data.name+', '+level():'Saved reports, view only');
+ by('role').textContent=data.name+' · '+level();
  by('gate').hidden=true;by('workspace').hidden=false;route();
 }
-const views={dashboard:['Dashboard','/stock/planning.html'],live:['Live stock','/stock/live.html'],database:['Stock database','/stock/db/']};
+const views={dashboard:['Dashboard','/stock/planning.html'],live:['Live stock','/stock/live.html'],database:['Stock database','/stock/db/'],staff:['Staff register','/stock/staff/']};
+let current='';
 const aliases={overview:'live',sheets:'live',day:'live',range:'live',movements:'live',slips:'live',expenses:'live',damages:'live',bookings:'live',equipment:'live',roster:'live',buy:'live',stock:'database',moves:'database',till:'database',batch:'database',balances:'dashboard',count:'dashboard'};
+// Staff register pages are #staff, #staff-pay and so on, because Live stock has its own #roster.
+const staffPage=hash=>/^staff-(today|grid|roster|summary|pay|staff)$/.exec(hash)?.[1];
 function route(){
  if(!ctx)return;
- const hash=location.hash.slice(1);
- const section=Object.hasOwn(views,hash)?hash:Object.hasOwn(aliases,hash)?aliases[hash]:'dashboard';
+ const hash=location.hash.slice(1),open=[...(ctx.stock?['live','dashboard','database']:[]),...(ctx.staff?['staff']:[])];
+ let section=Object.hasOwn(views,hash)?hash:Object.hasOwn(aliases,hash)?aliases[hash]:staffPage(hash)?'staff':'';
+ if(!open.includes(section))section=open[0];
+ current=section;
  const [label,url]=views[section];
- document.querySelectorAll('nav a').forEach(a=>{if(a.hash==='#'+section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
- document.title=label+' · The Boma Café';
+ document.querySelectorAll('.sitebar nav a').forEach(a=>{const id=a.hash.slice(1);a.hidden=!open.includes(id);if(id===section)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
+ document.title=label+' · The Boma Cafe';
  const needs=section==='database'&&!ctx.uid;
  by('screen').hidden=needs;by('needsAccount').hidden=!needs;
  by('screen').replaceChildren();if(needs)return;
  const frame=document.createElement('iframe');frame.title=label;
- frame.src=url+'?workspace=22a'+(Object.hasOwn(aliases,hash)?'#'+hash:'');
+ const inner=section==='staff'?staffPage(hash):aliases[hash]===section&&hash;
+ frame.src=url+'?workspace=22b'+(inner?'#'+inner:'');
  by('screen').append(frame);
 }
 window.stockSection=(w)=>{
  if(!ctx||w!==by('screen').firstElementChild?.contentWindow||w.location.origin!==location.origin)return null;
- return {admin:ctx.admin,db:ctx.db,uid:ctx.uid,raw:()=>ctx?.key.slice(),encryptedReport,
- navigate:section=>{if(Object.hasOwn(views,section))location.hash=section},
- sync:hash=>{if(Object.hasOwn(aliases,hash))history.replaceState(null,'','#'+hash)}};
+ const navigate=section=>{if(Object.hasOwn(views,section))location.hash=section};
+ if(current==='staff')return {db:ctx.db,uid:ctx.uid,navigate,sync:hash=>{if(staffPage('staff-'+hash))history.replaceState(null,'','#staff-'+hash)}};
+ return {admin:ctx.admin,db:ctx.db,uid:ctx.uid,raw:()=>ctx?.key.slice(),encryptedReport,navigate,
+ sync:hash=>{if(aliases[hash]===current)history.replaceState(null,'','#'+hash)}};
 };
 window.addEventListener('hashchange',route);
 function clear(){
- by('settings').close();by('own').reset();rev++;ctx?.key.fill(0);ctx=null;recoveryUID='';by('screen').replaceChildren();by('role').textContent='';
+ by('settings').close();by('own').reset();rev++;ctx?.key?.fill(0);ctx=null;recoveryUID='';by('screen').replaceChildren();by('role').textContent='';
  form('login');
 }
 async function signout(event){
@@ -128,7 +143,7 @@ function showBoth(on){
 }
 by('role').onclick=()=>{
  if(!ctx?.uid)return;
- by('accessInfo').textContent=ctx.name+(ctx.admin?' · Stock editor':' · View only');
+ by('accessInfo').textContent=ctx.name+(ctx.admin?' · Stock editor':ctx.staff?' · Staff register: can mark. Stock: view only':' · View only');
  by('feedback').textContent='';by('own').reset();showBoth(false);by('settings').showModal();
 };
 by('settings').onclose=()=>{by('own').reset();showBoth(false)};
