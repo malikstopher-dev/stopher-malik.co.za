@@ -64,7 +64,7 @@ window.BOMA_DB = {url: "https://ldgqgwbwcxcbacuthurw.supabase.co", anonKey: "eyJ
  <section id="needsAccount" hidden><h2>Stock account required</h2><p>The stock page password opens the saved reports. Use an approved account to see live database records.</p><button id="switch">Sign in with an account</button></section>
 </div>
 `;
-   const script=document.createElement('script');script.src='/stock/centre.js?v=22b';
+   const script=document.createElement('script');script.src='/stock/centre.js?v=22c';
    script.onerror=()=>{document.getElementById('msg').textContent='Could not load stock controls. Refresh this page to retry.'};
    const show=()=>{root.style.display=''};
    css.onload=show;css.onerror=show;setTimeout(show,1800);
