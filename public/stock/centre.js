@@ -109,7 +109,7 @@ function route(){
  by('screen').replaceChildren();if(needs)return;
  const frame=document.createElement('iframe');frame.title=label;
  const inner=section==='staff'?staffPage(hash):aliases[hash]===section&&hash;
- frame.src=url+'?workspace=22b'+(inner?'#'+inner:'');
+ frame.src=url+'?workspace=22c'+(inner?'#'+inner:'');
  by('screen').append(frame);
 }
 window.stockSection=(w)=>{
