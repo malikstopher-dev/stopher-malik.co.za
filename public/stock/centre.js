@@ -95,7 +95,7 @@ function route(){
  by('screen').hidden=needs;by('needsAccount').hidden=!needs;
  by('screen').replaceChildren();if(needs)return;
  const frame=document.createElement('iframe');frame.title=label;
- frame.src=url+'?workspace=21a'+(Object.hasOwn(aliases,hash)?'#'+hash:'');
+ frame.src=url+'?workspace=22a'+(Object.hasOwn(aliases,hash)?'#'+hash:'');
  by('screen').append(frame);
 }
 window.stockSection=(w)=>{
