@@ -326,14 +326,14 @@ table.roster td.rc:not([class*="s-"]) { background: var(--paper); }
   #toast.on { transform: translate(-50%, 0); }
 }
 </style>
-<link rel="stylesheet" href="/stock/site.css">
+<link rel="stylesheet" href="/stock/site.css?v=22b">
 </head>
 <body>
-<div class="sitebar"><div class="in">
-  <a class="brand" href="/stock/"><img src="/stock/db/logo.png" alt=""><span>The Boma Cafe</span></a>
-  <nav aria-label="Boma pages"><a href="/stock/">Live stock</a><a href="/stock/db/">Stock database</a><a href="/stock/staff/" aria-current="page">Staff register</a></nav>
-  <div class="who" id="who"></div>
-</div></div>
+<script>
+const section=(()=>{try{return parent!==window&&parent.stockSection?.(window)}catch{return null}})();
+if(!section)location.replace('/stock/#staff'+(location.hash?'-'+location.hash.slice(1):''));
+else window.addEventListener('hashchange',()=>section.sync(location.hash.slice(1)));
+</script>
 <div class="wrap">
   <header class="top">
     <img src="../db/logo.png" alt="The Boma Cafe">
@@ -343,9 +343,7 @@ table.roster td.rc:not([class*="s-"]) { background: var(--paper); }
   <main id="main"></main>
   <footer>Prepared by Christopher</footer>
 </div>
-<script src="../db/config.js"></script>
-<script src="../db/supabase.js"></script>
 <script src="../db/xl.js"></script>
-<script src="staff.js"></script>
+<script src="staff.js?v=22b"></script>
 </body>
 </html>

@@ -20,12 +20,51 @@ window.BOMA_DB = {url: "https://ldgqgwbwcxcbacuthurw.supabase.co", anonKey: "eyJ
  document.addEventListener('DOMContentLoaded',()=>{
    window.BOMA_DB=config;
    document.querySelectorAll('style,link[rel="stylesheet"]').forEach(s=>s.remove());
-   document.title='The Boma Café · Stock control';
-   const css=document.createElement('link');css.rel='stylesheet';css.href='/stock/centre.css?v=21b';
+   document.title='The Boma Cafe · Stock';
+   const css=document.createElement('link');css.rel='stylesheet';css.href='/stock/centre.css?v=22b';
+   const fonts=document.createElement('link');fonts.rel='stylesheet';fonts.href='https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap';
    const ref=document.createElement('meta');ref.name='referrer';ref.content='no-referrer';
-   document.head.append(ref,css);
-   document.body.innerHTML="\n<section id=\"gate\">\n <div class=\"paper\">\n <div class=\"identity\"><img src=\"/stock/db/logo.png\" alt=\"The Boma Café\"><div><b>The Boma Café</b><small>SANDTON</small></div></div>\n <p class=\"kicker\">STOCK CONTROL</p><h1 id=\"title\">Sign in</h1>\n <p id=\"intro\">Use your stock account to open all three sections.</p>\n <form id=\"auth\" hidden>\n <fieldset id=\"fields\">\n <label id=\"userField\"><span id=\"userLabel\">Email or username</span><input name=\"username\" id=\"user\" autocomplete=\"username\" autocapitalize=\"none\" spellcheck=\"false\" required></label>\n <div id=\"passField\"><label id=\"passLabel\" for=\"pass\">Password</label><div class=\"password\"><input type=\"password\" autocomplete=\"current-password\" id=\"pass\" required><button id=\"show\" type=\"button\" aria-controls=\"pass\" aria-pressed=\"false\">Show</button></div></div>\n <button type=\"submit\" id=\"submit\">Sign in</button>\n </fieldset></form>\n <div role=\"status\" id=\"msg\" aria-live=\"polite\">Checking your session…</div>\n <div id=\"links\" hidden><button data-mode=\"reset\">Forgot password?</button><button data-mode=\"signup\">Sign up</button></div>\n <button id=\"legacy\" data-mode=\"legacy\" hidden>Use the existing stock page password</button>\n <button id=\"back\" data-mode=\"login\" hidden>Back to sign in</button>\n <button id=\"other\" hidden>Sign out</button>\n <div class=\"bottom\"><a href=\"/stock/staff/\">Staff register ↗</a><span>Prepared by Christopher</span></div>\n </div>\n</section>\n<div id=\"workspace\" hidden>\n <header>\n <a class=\"brand\" href=\"#dashboard\"><img src=\"/stock/db/logo.png\" alt=\"\"><b>The Boma Café</b></a>\n <nav aria-label=\"Stock sections\">\n <a href=\"#dashboard\">Dashboard</a><a href=\"#live\">Live stock</a><a href=\"#database\">Stock database</a>\n </nav>\n <div class=\"account\"><a href=\"/stock/staff/\" aria-label=\"Open staff register\">Staff register ↗</a><button id=\"role\" title=\"My account\"></button><button id=\"logout\">Sign out</button></div>\n </header>\n <dialog id=\"settings\" aria-labelledby=\"accountTitle\">\n<form method=\"dialog\"><button id=\"dismiss\">Close</button></form>\n<h2 id=\"accountTitle\">My account</h2><p id=\"accessInfo\"></p>\n<h3>Change my password</h3>\n<form id=\"own\">\n<label>Current password<input id=\"current\" type=\"password\" autocomplete=\"current-password\" required></label>\n<label>New password<input id=\"next\" type=\"password\" minlength=\"8\" autocomplete=\"new-password\" required></label>\n<button id=\"both\" type=\"button\" aria-pressed=\"false\">Show passwords</button>\n<button type=\"submit\" id=\"update\">Save new password</button>\n</form><p id=\"feedback\" role=\"status\"></p></dialog>\n<div id=\"screen\"></div>\n <section id=\"needsAccount\" hidden><h2>Stock account required</h2><p>The stock page password opens the saved reports. Use an approved account to see live database records.</p><button id=\"switch\">Sign in with an account</button></section>\n</div>\n";
-   const script=document.createElement('script');script.src='/stock/centre.js?v=22a';
+   document.head.append(ref,fonts,css);
+   document.body.innerHTML=`
+<section id="gate"><div class="paper">
+ <img src="/stock/db/logo.png" alt="The Boma Cafe">
+ <h1 id="title">Boma stock</h1>
+ <p id="intro">One sign in for everything on this page.</p>
+ <form id="auth" hidden>
+ <fieldset id="fields">
+ <label id="userField"><span id="userLabel">Email or username</span><input name="username" id="user" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+ <div id="passField"><label id="passLabel" for="pass">Password</label><div class="password"><input type="password" autocomplete="current-password" id="pass" required><button id="show" type="button" aria-controls="pass" aria-pressed="false">Show</button></div></div>
+ <button type="submit" id="submit">Sign in</button>
+ </fieldset></form>
+ <div role="status" id="msg" aria-live="polite">Checking your session…</div>
+ <div id="links" hidden><button data-mode="reset">Forgot password?</button><button data-mode="signup">Sign up</button></div>
+ <button id="legacy" data-mode="legacy" hidden>Use the existing stock page password</button>
+ <button id="back" data-mode="login" hidden>Back to sign in</button>
+ <button id="other" hidden>Sign out</button>
+ <div class="bottom">Prepared by Christopher</div>
+ </div>
+</section>
+<div id="workspace" hidden>
+ <div class="sitebar"><div class="in">
+ <a class="brand" href="#live"><img src="/stock/db/logo.png" alt=""><span>The Boma Cafe</span></a>
+ <nav aria-label="Boma sections"><a href="#live">Live stock</a><a href="#dashboard">Dashboard</a><a href="#database">Stock database</a><a href="#staff">Staff register</a></nav>
+ <div class="who"><button id="role" title="My account"></button><button id="logout">Sign out</button></div>
+ </div></div>
+ <dialog id="settings" aria-labelledby="accountTitle">
+<form method="dialog"><button id="dismiss">Close</button></form>
+<h2 id="accountTitle">My account</h2><p id="accessInfo"></p>
+<h3>Change my password</h3>
+<form id="own">
+<label>Current password<input id="current" type="password" autocomplete="current-password" required></label>
+<label>New password<input id="next" type="password" minlength="8" autocomplete="new-password" required></label>
+<button id="both" type="button" aria-pressed="false">Show passwords</button>
+<button type="submit" id="update">Save new password</button>
+</form><p id="feedback" role="status"></p></dialog>
+<div id="screen"></div>
+ <section id="needsAccount" hidden><h2>Stock account required</h2><p>The stock page password opens the saved reports. Use an approved account to see live database records.</p><button id="switch">Sign in with an account</button></section>
+</div>
+`;
+   const script=document.createElement('script');script.src='/stock/centre.js?v=22b';
    script.onerror=()=>{document.getElementById('msg').textContent='Could not load stock controls. Refresh this page to retry.'};
    const show=()=>{root.style.display=''};
    css.onload=show;css.onerror=show;setTimeout(show,1800);

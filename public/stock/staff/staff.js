@@ -1,7 +1,6 @@
 /* Boma staff register - website. Prepared by Christopher. */
 "use strict";
 
-const CFG = window.BOMA_DB || {};
 const $ = (s, el = document) => el.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const todaySA = () => new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
@@ -829,50 +828,22 @@ async function excel(a, b, msgSel) {
   } catch (e) { say(msgSel, "Could not make the file: " + e.message, true); }
 }
 
-// ------------------------------------------------------------------ login (managers only, 14 Dec 2026)
-// Managers = stock database admins + the logins in register_managers (e.g. user name "managers").
-// A user name without "@" is the register's own login: name@register.thebomacafe.co.za
-const loginEmail = (s) => { s = s.trim().toLowerCase(); return s.includes("@") ? s : s.replace(/\s+/g, "") + "@register.thebomacafe.co.za"; };
-function loginScreen(msg) {
-  $("#who").innerHTML = "";
-  document.querySelector("nav.menu").hidden = true;
-  show(`<form class="card login" id="login"><div class="hd"><h2>Managers sign in</h2></div><div class="bd form">
-    <label class="full"><span class="lbl">User name or email</span><input type="text" name="email" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-    <label class="full"><span class="lbl">Password</span><input type="password" name="pw" autocomplete="current-password" required></label>
-    <div class="full"><button class="btn dark">Sign in</button></div>
-    <div class="full"><span class="msg ${msg ? "bad" : ""}" id="lmsg">${esc(msg || "The staff register is for managers only. One sign in for the whole Boma site.")}</span></div></div></form>`);
-  $("#login").onsubmit = async (e) => {
-    e.preventDefault(); say("#lmsg", "Signing in…");
-    const {error} = await db.auth.signInWithPassword({email: loginEmail(e.target.email.value), password: e.target.pw.value});
-    if (error) say("#lmsg", "Wrong user name or password.", true); else start();
-  };
-}
-function notManager() {
-  $("#who").innerHTML = "";
-  document.querySelector("nav.menu").hidden = true;
-  show(`<div class="card login"><div class="hd"><h2>Managers only</h2></div><div class="bd">
-    <p class="msg">The staff register is for managers only. This login can't open it.</p>
-    <p><button class="btn dark" id="asmgr">Sign in as a manager</button></p></div></div>`);
-  $("#asmgr").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
-}
+// ------------------------------------------------------------------ start (managers only, 14 Dec 2026)
+// The one stock page (/stock/) does the sign in. Managers = stock database admins + the logins in
+// register_managers (e.g. user name "managers"). The database refuses everyone else.
 async function start() {
-  const {data} = await db.auth.getSession();
-  if (!data.session) return loginScreen();
-  S.me = data.session.user;
+  S.me = {id: section.uid};
   const ok = await db.rpc("is_register_manager");
   if (ok.error) throw new Error(ok.error.message);
-  if (ok.data !== true) return notManager();
-  const roles = await db.from("user_roles").select("*").eq("user_id", S.me.id);
-  const role = roles.data && roles.data[0];
-  const nm = role ? null : await db.rpc("my_name");
-  S.name = role ? role.name : (nm && nm.data) || "Manager"; S.admin = true;
+  if (ok.data !== true) { show(`<p class="msg">The staff register is for managers only. This login can't open it.</p>`); return; }
+  const nm = await db.rpc("my_name");
+  S.name = nm.data || "Manager"; S.admin = true;
   document.querySelector("nav.menu").hidden = false;
-  $("#who").innerHTML = `${esc(S.name)} · can mark · <button class="link" id="out">Sign out</button>`;
-  $("#out").onclick = async () => { try { localStorage.removeItem("boma_stock_pw"); } catch (e) {} await db.auth.signOut(); loginScreen(); };
   window.onhashchange = route; route();
 }
 window.addEventListener("DOMContentLoaded", () => {
-  if (!CFG.url || !CFG.anonKey) { document.querySelector("nav.menu").hidden = true; show(`<p class="msg">The database is not connected yet.</p>`); return; }
-  db = (window.BOMA_FAKE_DB) || supabase.createClient(CFG.url, CFG.anonKey);
+  if (!section) return;
+  document.querySelector("nav.menu").hidden = true;
+  db = section.db;
   start().catch((e) => show(`<p class="msg bad">Could not reach the database: ${esc(e.message)}</p>`));
 });

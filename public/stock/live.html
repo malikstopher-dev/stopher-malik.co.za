@@ -299,7 +299,7 @@ table.ros .nt { color: var(--flame); font-weight: 800; }
 #lock label.rem { display: flex; gap: 8px; justify-content: center; align-items: center; color: var(--soft); font-size: .9rem; }
 </style>
 <style>body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
-<link rel="stylesheet" href="/stock/site.css?v=stock-batch">
+<link rel="stylesheet" href="/stock/site.css?v=22b">
 <style>
 /* Keep the original stock-sheet colours independent of the shared dashboard theme. */
 #app #view table.st {
@@ -329,7 +329,7 @@ else {
  window.addEventListener('hashchange',()=>section.sync(location.hash.slice(1)));
  document.addEventListener('click',e=>{
    const a=e.target.closest('a[href]');if(!a||a.origin!==location.origin||a.getAttribute('href').startsWith('#'))return;
-   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard'}[a.pathname];
+   const target={'/stock/':'live','/stock/db/':'database','/stock/dashboard/':'dashboard','/stock/staff/':'staff'}[a.pathname];
    if(target){e.preventDefault();section.navigate(target)}
  });
 }
