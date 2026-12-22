@@ -19,9 +19,9 @@ else {
  });
 }
 </script><aside><div class="mark">The Boma Café<small>Sandton</small></div><nav id="nav"></nav></aside>
-<main><header><div><b class="eyebrow">Stock control</b> &nbsp; <span class="pill">Saved review · 18–19 Dec</span></div><div class="tabs"><button onclick="backup()">Export drafts</button><button onclick="print()">Print</button></div></header><div id="view"></div><footer><span id="status"></span><span>Prepared by Christopher</span></footer></main><div role="status" id="toast"></div>
+<main><header><div><b class="eyebrow">Stock control</b> &nbsp; <span class="pill">Saved review · 18–19 Dec</span></div><div class="tabs"><button onclick="backup()">Export entries</button><button onclick="print()">Print</button></div></header><div id="view"></div><footer><span id="status"></span><span>Prepared by Christopher</span></footer></main><div role="status" id="toast"></div>
 
-<script id="dashboardCode" type="text/plain">const {snapshot,drafts,storageName,problem}=window.reportState;delete window.reportState;
+<script id="dashboardCode" type="text/plain">const {snapshot,drafts,storageName,problem,pending:waiting}=window.reportState;delete window.reportState;
 let lookup='storeroom',term='',offset=0,requestID=0;
 function current(){
  return '<div class="row"><h1>Live balances</h1><a href="/stock/">All stock pages ↗</a></div><p>Current book balances from BOMA STOCK. Search by product name or code. Quantities use the database unit.</p>'+(!account?'<div class="notice">The password opens the saved review. For live balances, <a href="/stock/db/">sign in with a stock account</a>, then return to Dashboard.</div>':box('Stock by location',`<form class="tools" onsubmit="event.preventDefault();term=$('item').value.trim();offset=0;lookupStock()"><label>Location<select id="place" onchange="lookup=this.value;offset=0;lookupStock()">${Object.entries(places).map(([k,v])=>`<option value="${k}" ${lookup===k?'selected':''}>${v}</option>`).join('')}</select></label><label>Item<input id="item" maxlength="60" placeholder="Name or code" value="${esc(term)}"></label><button class="primary">Search / refresh</button></form><div id="liveResult" aria-live="polite">Loading…</div>`))
@@ -42,17 +42,159 @@ async function lookupStock(){
 function productQuiz(){
  return box('Confirm the 12 count lines',`<p>Review these lines before making any adjustments.</p>`+table(['Product','#Count','Check','Your answer'],D.checks.map((r,i)=>[esc(r[0]),num(r[1]),esc(r[3]),`<input maxlength="180" aria-label="${esc(r[0])} answer" placeholder="Still checking" value="${esc(S.answers?.[i])}" oninput="setAnswer(${i},this.value)">`])),'<button onclick="exportAnswers()">Export answers</button>')
 }
-function setAnswer(i,v){if(!section.admin)return;S.answers=S.answers||{};S.answers[i]=v;save()}
+function setAnswer(i,v){if(!can())return;S.answers=S.answers||{};S.answers[i]=v;save('a|'+i)}
 function exportAnswers(){csv('Product_answers',[['Product','Count','Possible code','Check','Answer'],...D.checks.map((r,i)=>[...r,S.answers?.[i]||'Still checking'])])}
-function save(){if(!section.admin)return;if(problem){temporary=true;renderStatus();return}persistDraft(windowKey,S).catch(()=>{temporary=true;renderStatus()});renderStatus()}
-function renderStatus(){if(!section.admin){$('status').textContent='View only';return}$('status').textContent=temporary?'Session only • Export before closing':'Drafts saved on this device • No stock posted'}
+
+/* ---- Saving: every entry goes to the stock database, so all accounts and devices see the same.
+   Q holds entries not yet confirmed by the database; an encrypted copy stays on this device until they are. */
+const tables={b:'bar_sheet_lines',p:'kitchen_batches',f:'department_days',a:'count_answers'},
+ rowKeys={b:'day,place_id,product_id',p:'id',f:'day,dept',a:'day,line'},
+ barCols=['open_qty','in_qty','out_qty','sold_qty','comp_qty','waste_qty','close_qty','reason'],
+ finKeys=['sales','cost_sold','comp_cost','waste_cost','other_loss','expenses'],answerDay='2026-12-19';
+let Q=new Map(waiting||[]),ready=false,loadError='',flushing=null,saveError='',saveTimer,edits=0,runs=0,loadID=0,notice='';
+function can(){return section.admin&&ready}
+function rowFor(k){
+ const t=k[0],id=k.slice(2);
+ if(t==='b'){const [d,l,p]=id.split('/'),v=S.bars[id]||[];return {day:d,place_id:l,product_id:p,...Object.fromEntries(barCols.map((c,i)=>[c,v[i]===undefined||v[i]===''?null:v[i]]))}}
+ if(t==='p'){const x=S.plans.find(x=>x.id===id);return {id,day:x.day,dish:x.dish,planned:x.planned,use_for:x.mode,made:x.made??null,waste:x.waste??null,note:x.note||null}}
+ if(t==='f'){const [d,i]=id.split('/'),v=S.fin[id]||[];return {day:d,dept:deps[i],...Object.fromEntries(finKeys.map((c,j)=>[c,v[j]??null]))}}
+ return {day:answerDay,line:+id,product:D.checks[id][0],answer:S.answers[id]||null}
+}
+function putRow(t,r){
+ if(t==='b'){const k=[r.day,r.place_id,r.product_id].join('/');S.bars[k]=barCols.map(c=>r[c])}
+ else if(t==='p'){const x={id:r.id,day:r.day,dish:r.dish,planned:r.planned,mode:r.use_for,made:r.made,waste:r.waste,note:r.note||'',booked:r.booked_waste||0},i=S.plans.findIndex(y=>y.id===r.id);if(i<0)S.plans.push(x);else S.plans[i]={...x,booked:'booked_waste' in r?x.booked:S.plans[i].booked}}
+ else if(t==='f')S.fin[r.day+'/'+deps.indexOf(r.dept)]=finKeys.map(c=>r[c]);
+ else S.answers[r.line]=r.answer||'';
+}
+function keepWaiting(){persistDraft(storageName+'.waiting',[...Q]).catch(()=>{})}
+function save(...keys){
+ if(!can())return;
+ edits++;for(const k of keys)Q.set(k,rowFor(k));
+ keepWaiting();renderStatus();clearTimeout(saveTimer);saveTimer=setTimeout(flush,700)
+}
+function flush(){
+ clearTimeout(saveTimer);
+ if(flushing)return flushing;
+ if(!Q.size)return Promise.resolve(true);
+ runs++;flushing=(async()=>{
+  while(Q.size){
+   for(const t of 'bpfa'){
+    const part=[...Q].filter(([k])=>k[0]===t);
+    for(let i=0;i<part.length;i+=200){
+     const some=part.slice(i,i+200),{error}=await db.from(tables[t]).upsert(some.map(x=>x[1]),{onConflict:rowKeys[t]});
+     if(error)throw error;
+     for(const [k,row] of some)if(Q.get(k)===row)Q.delete(k)
+    }
+   }
+   keepWaiting()
+  }
+  saveError='';return true
+ })().catch(e=>{saveError=e?.message||'No connection';saveTimer=setTimeout(flush,15000);return false}).finally(()=>{flushing=null;renderStatus()});
+ return flushing
+}
+async function fetchRows(days){
+ const get=async(t,q)=>{const out=[];for(let p=0;;p++){const {data,error}=await q(db.from(tables[t]).select('*')).range(p*1000,p*1000+999);if(error)throw error;out.push(...data);if(data.length<1000)return out}};
+ const [b,p,f,a]=await Promise.all([get('b',q=>q.in('day',days).order('day').order('place_id').order('product_id')),get('p',q=>q.order('created_at').order('id')),get('f',q=>q.in('day',days).order('day').order('dept')),get('a',q=>q.eq('day',answerDay).order('line'))]);
+ return {b,p,f,a}
+}
+function fill(d){
+ S={bars:{},plans:[],fin:{},answers:{}};
+ for(const t of 'bpfa')for(const r of d[t])putRow(t,r);
+ for(const [k,r] of Q)putRow(k[0],r)
+}
+/* Loads the chosen day. Entries typed while it was loading are never overwritten. */
+async function load(quiet=false){
+ if(!account)return;
+ const id=++loadID;
+ if(!quiet){ready=false;loadError='';draw()}
+ try{
+  for(;;){
+   if(flushing)await flushing;
+   const seen=edits+'/'+runs,d=await fetchRows([previous(),day]);
+   if(id!==loadID)return;
+   if(seen!==edits+'/'+runs)continue; // something was saved meanwhile: read again so nothing old is shown
+   const old=JSON.stringify(S);fill(d);
+   if(!quiet&&section.admin&&!moved){await bringOver();if(id!==loadID)return}
+   ready=true;
+   if(!quiet||(old!==JSON.stringify(S)&&!$('view').contains(document.activeElement)&&edit===''&&!['made','waste','note'].some(k=>$(k)?.value)))draw();
+   if(Q.size)flush();
+   return
+  }
+ }catch(e){if(id===loadID&&!quiet){loadError=e?.message||'No connection';draw()}}
+}
+/* Entries typed before 22 Dec were kept on this device only. Copy them into the database once.
+   The old copy on the device is left as it is. Where the database already has an entry, that one stays. */
+let moved=!!localStorage.getItem(storageName+'.moved');
+async function bringOver(){
+ const has=v=>v!=null&&v!=='',old=drafts||{},keys=[];let kept=0;
+ const bars=Object.entries(old.bars||{}).filter(([,v])=>v.some(has)),fin=Object.entries(old.fin||{}).filter(([,v])=>v.some(has));
+ const days=u([...bars,...fin].map(([k])=>k.slice(0,10)));
+ const d=days.length?await fetchRows(days):{b:[],f:[]};
+ const inB=new Set(d.b.map(r=>[r.day,r.place_id,r.product_id].join('/'))),inF=new Set(d.f.map(r=>r.day+'/'+deps.indexOf(r.dept)));
+ for(const [k,v] of bars){if(inB.has(k)||Q.has('b|'+k))kept++;else{S.bars[k]=barCols.map((_,i)=>v[i]);keys.push('b|'+k)}}
+ for(const [k,v] of fin){if(inF.has(k)||Q.has('f|'+k))kept++;else{S.fin[k]=finCols.map((_,i)=>v[i]);keys.push('f|'+k)}}
+ for(const x of old.plans||[]){const id=crypto.randomUUID();S.plans.push({...x,id,booked:0});keys.push('p|'+id)}
+ for(const [i,v] of Object.entries(old.answers||{}))if(has(v)&&D.checks[i]){if(has(S.answers[i]))kept++;else{S.answers[i]=v;keys.push('a|'+i)}}
+ for(const k of keys)Q.set(k,rowFor(k));
+ if(Q.size)await persistDraft(storageName+'.waiting',[...Q]);
+ localStorage.setItem(storageName+'.moved','1');moved=true;
+ if(problem)notice='Older entries on this device could not be read. They were left as they are.';
+ else if(keys.length||kept)notice=keys.length+' older entries from this device are now saved for all accounts.'+(kept?' '+kept+' were left out because a newer entry was already saved.':'');
+}
+function stopEdit(){edit='';draw()}
+function setDay(v){day=v;edit='';load()}
+function renderStatus(){$('status').textContent=!account?'View only':loadError?'Saved entries could not load':!ready?'Loading saved entries…':!section.admin?'View only':Q.size?(saveError?'Not saved yet. Trying again. Keep this page open.':'Saving…'):'Saved for all accounts'}
+function banner(){return (loadError?`<div class="notice">Saved entries could not load, so typing is off. <button onclick="load()">Try again</button></div>`:'')+(notice?`<div class="notice">${esc(notice)}</div>`:'')}
+
+/* ---- Putting counts and waste into stock: always a review first, then one button. */
+async function rpc(name,args){const {data,error}=await db.rpc(name,args);if(error)throw Error(error.message);return data}
+function clearReview(){const r=$('stockreview');if(r)r.innerHTML=''}
+async function reviewBar(){
+ if(!can())return;
+ const p_day=day,p_place=loc,out=$('stockreview');out.textContent='Checking the count…';
+ try{
+  if(!await flush())throw Error('The count is not saved yet. Check your connection and try again.');
+  const r=await rpc('book_bar_count',{p_day,p_place});
+  if(!out.isConnected)return;
+  const todo=r.lines.filter(x=>x.change||x.waste!==x.old_waste),counted=r.lines.filter(x=>x.count!=null).length;
+  if(!r.lines.length){out.innerHTML='<p>No closing counts or waste entered for this day yet.</p>';return}
+  out.innerHTML=(r.stop?`<div class="notice">${esc(r.stop)}</div>`:'')+`<p>${counted} items counted. ${r.lines.length-todo.length} already match the records.</p>`+
+   (todo.length?table(['Item','#Records now','#Counted','#Waste','#Correction'],todo.map(x=>[esc(x.name)+`<small>${esc(x.product_id)} · ${esc(x.unit)}</small>`,num(x.book),num(x.count),num(x.waste),x.change==null?'—':(x.change>0?'+':'')+num(x.change)])):'<p><b>This count is in stock. Nothing left to do.</b></p>')+
+   (todo.length&&!r.stop?`<div class="tools"><button class="primary" id="bookit">Put ${todo.length} ${todo.length===1?'item':'items'} into stock</button><button onclick="clearReview()">Cancel</button></div>`:'');
+  if($('bookit'))$('bookit').onclick=async e=>{
+   e.target.disabled=true;
+   try{const x=await rpc('book_bar_count',{p_day,p_place,p_check:r.check});await load(true);if($('stockreview'))$('stockreview').innerHTML=`<p><b>Done.</b> Balances corrected: ${x.fixed}. Waste booked: ${x.waste}. Already matching: ${x.same}.</p>`}
+   catch(err){if($('stockreview'))$('stockreview').innerHTML=`<div class="notice">${esc(err.message)}</div>`}
+  };
+ }catch(e){if(out.isConnected)out.innerHTML=`<div class="notice">${esc(e.message)}</div>`}
+}
+async function reviewWaste(id){
+ if(!can())return;
+ const out=$('stockreview');out.textContent='Checking the waste…';out.scrollIntoView({block:'nearest'});
+ try{
+  if(!await flush())throw Error('The batch is not saved yet. Check your connection and try again.');
+  const r=await rpc('book_batch_waste',{p_batch:id});
+  if(!out.isConnected)return;
+  const ok=!r.done&&!r.stop&&(r.lines.length||!r.waste);
+  out.innerHTML=box('Waste: '+esc(r.dish)+' × '+num(r.waste),(r.stop?`<div class="notice">${esc(r.stop)}</div>`:'')+
+   (r.done?'<p><b>This waste is in stock. Nothing left to do.</b></p>':r.lines.length?'<p>These come off Kitchen:</p>'+table(['Ingredient','#Quantity','Unit'],r.lines.map(x=>[esc(x.name)+`<small>${esc(x.product_id)}</small>`,num(x.qty),esc(x.unit)])):r.waste?'<div class="notice">This recipe has no ingredients linked to stock yet, so nothing can come off.</div>':'<p>The waste is now 0. The waste booked before will be cancelled.</p>')+
+   (r.unlinked.length?`<p>Not linked to a stock item yet, so not taken off: ${esc(r.unlinked.join(', '))}.</p>`:'')+
+   `<div class="tools">${ok?'<button class="primary" id="bookit">Put waste into stock</button>':''}<button onclick="clearReview()">Close</button></div>`);
+  if($('bookit'))$('bookit').onclick=async e=>{
+   e.target.disabled=true;
+   try{const x=await rpc('book_batch_waste',{p_batch:id,p_check:r.check});await load(true);draw();say(x.waste?'Done. Waste taken off Kitchen':'Done. Stock is up to date')}
+   catch(err){if($('stockreview'))$('stockreview').innerHTML=`<div class="notice">${esc(err.message)}</div>`}
+  }
+ }catch(e){if(out.isConnected)out.innerHTML=`<div class="notice">${esc(e.message)}</div>`}
+}
+
 function backup(){download('Boma_drafts_'+day+'.json',JSON.stringify(S,null,2),'application/json')}
 
 
 
-const D=snapshot,embedded=drafts,$=elById;
+const D=snapshot,$=elById;
 const pages=['Overview','Production planner','Bar counts','Departments','19 Dec count','Receipt review','Live balances'],icons=['M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M6 16h12v5H6zM6 16v-4a4 4 0 1 1 2-8 5 5 0 0 1 8 0 4 4 0 1 1 2 8v4','M5 5h14v16H5zM9 3h6v4H9zM8 12h8M8 16h8','M3 21h18M6 17v-6M12 17V3M18 17V7','M4 4h16v16H4zM7 12l3 3 7-7','M5 3h14v18l-4-2-3 2-3-2-4 2zM8 8h8M8 12h6','M2 12h5l3-8 4 16 3-8h5'];
-let page=location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,windowKey=storageName,S=embedded||{bars:{},plans:[],fin:{}},temporary=problem;
+let page=location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,S={bars:{},plans:[],fin:{},answers:{}};
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>n==null?'—':Number(n.toFixed(4)).toLocaleString('en-ZA',{maximumFractionDigits:4}),cash=n=>n==null?'—':'R'+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/,/g,'.'),sum=(xs,f=x=>x)=>xs.reduce((a,x)=>a+f(x),0),u=x=>[...new Set(x)],label=s=>`<span class="tag ${s=='Below'||s=='Confirm'?'red':s=='Above'||s=='Check'?'amber':s=='Booked'?'grey':''}">${esc(s)}</span>`;
 
@@ -63,15 +205,16 @@ function download(name,txt,mime){let a=document.createElement('a');a.href=URL.cr
 function csv(name,rows){download(name+'.csv','\ufeff'+rows.map(row=>row.map(v=>'"'+(typeof v=='string'&&/^\s*[=+\-@]/.test(v)?"'":"")+String(v??'').replace(/"/g,'""')+'"').join(',')).join('\r\n'),'text/csv;charset=utf-8')}
 function table(head,body,klass=''){return `<div class="table"><table class="${klass}"><thead><tr>${head.map(x=>`<th class="${x.startsWith('#')?'num':''}">${x.replace(/^#/,'')}</th>`).join('')}</tr></thead><tbody>${body.map(row=>'<tr>'+row.map((x,i)=>`<td class="${head[i].startsWith('#')?'num':''}">${x??'—'}</td>`).join('')+'</tr>').join('')||`<tr><td colspan="${head.length}">No entries for this selection.</td></tr>`}</tbody></table></div>`}
 const heading=(i,p,extra='')=>`<div class="row"><h1>${pages[i]}</h1>${extra}</div><p>${p}</p>`,card=(l,n,h,i)=>`<button class="card" onclick="go(${i})"><small>${l} <span>↗︎</span></small><strong class="big">${n}</strong><p>${h}</p></button>`,
-box=(name,s,action='')=>`<section class="box"><div class="row"><h2>${name}</h2>${action}</div>${s}</section>`,datefield=()=>`<input aria-label="Business date" type="date" min="2026-12-18" value="${day}" onchange="if(this.value&&this.checkValidity()){day=this.value;edit=-1;draw()}else this.value=day">`;
-function go(i){edit=-1;page=i;filter='All';search='';cat='';focusOnly=false;draw();window.scrollTo(0,0)}
+box=(name,s,action='')=>`<section class="box"><div class="row"><h2>${name}</h2>${action}</div>${s}</section>`,datefield=()=>`<input aria-label="Business date" type="date" min="2026-12-18" value="${day}" onchange="if(this.value&&this.checkValidity()){setDay(this.value)}else this.value=day">`;
+function go(i){edit='';page=i;filter='All';search='';cat='';focusOnly=false;draw();window.scrollTo(0,0);if(ready)load(true);else if(!loadError)load()}
 function applyRole(){
- if(section.admin)return;
- document.querySelectorAll('[onclick^="backup("],[onclick^="carry("],[onclick^="updateBatch("],#batch button,#batch input:not(#qty),#batch select#mode').forEach(n=>{n.disabled=true;if(n.tagName==='BUTTON')n.hidden=true});
+ document.querySelectorAll('[onclick^="backup("]').forEach(n=>n.hidden=!section.admin);
+ if(can())return;
+ document.querySelectorAll('[onclick^="reviewBar("],[onclick^="reviewWaste("],[onclick^="carry("],[onclick^="updateBatch("],#batch button,#batch input:not(#qty),#batch select#mode').forEach(n=>{n.disabled=true;if(n.tagName==='BUTTON')n.hidden=true});
  document.querySelectorAll('[oninput^="entry("],[oninput^="finEdit("],[oninput^="setAnswer("]').forEach(n=>{n.disabled=true;n.placeholder='—'});
  const f=$('batch');if(f)f.onsubmit=e=>e.preventDefault();
 }
-function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button class="${i==page?'on':''}" onclick="go(${i})"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${s}</button>`).join('');$('view').innerHTML=[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3)compute();if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
+function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button class="${i==page?'on':''}" onclick="go(${i})"><svg viewBox="0 0 24 24"><path d="${icons[i]}"/></svg>${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3)compute();if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
 const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
 async function liveSummary(){
  const b=$('liveSummary');if(!b||!db)return;
@@ -90,39 +233,39 @@ ${box('Kitchen production',`<p>Plan portions from 46 kitchen recipes. Check ingr
 <div class="notice">The 17 Dec sales import starts on 17 February. Daily profit and confirmed losses remain open until the correct till periods and costs are matched.</div>`}
 
 const dishes=u(D.kit.map(r=>r.d)),options=(ls,sel)=>ls.map(t=>`<option ${t==sel?'selected':''}>${esc(t)}</option>`).join('');
-let chosen=dishes[0],portions=1,mode='Daily',edit=-1;
-function plan(){let rows=S.plans.map((x,i)=>({...x,i})).filter(x=>x.day==day);return heading(1,'Plan portions, review the recipe and record each batch on its production date.',datefield())+
-box(edit<0?'New batch':'Edit batch',`<form id="batch" class="tools" onsubmit="record(event)">
+let chosen=dishes[0],portions=1,mode='Daily',edit='';
+function plan(){let rows=S.plans.filter(x=>x.day==day);return heading(1,'Plan portions, review the recipe and record each batch on its production date. Till sales take the ingredients off Kitchen when a dish sells. Wasted portions go into stock from here.',datefield())+
+box(!edit?'New batch':'Edit batch',`<form id="batch" class="tools" onsubmit="record(event)">
 <label>Kitchen recipe<select id="dish" onchange="chosen=this.value;ingredients()">${options(dishes,chosen)}</select></label>
 <label>Planned portions<input id="qty" type="number" required min="1" step="1" value="${portions}" oninput="portions=Number(this.value);ingredients()"></label>
 <label>Use<select id="mode" onchange="mode=this.value;ingredients()">${options(['Daily','Event'],mode)}</select></label>
 <label>Prepared<input id="made" type="number" placeholder="Pending" min="0"></label><label>Wasted<input id="waste" type="number" min="0" placeholder="Pending"></label>
-<label>Note / waste reason<input id="note" maxlength="160" placeholder="Batch note"></label><button class="primary">${edit<0?'Add batch':'Save changes'}</button>${edit<0?'':'<button type="button" onclick="edit=-1;draw()">Cancel</button>'}</form><div id="ingredients"></div>`)+
-box('Batch log',`<p>${num(sum(rows,x=>x.planned))} planned portions · ${rows.length} batches on ${day}</p>`+table(['Dish','Use','#Plan','#Made','#Waste','#Usable','Note',''],rows.map(x=>[esc(x.dish),x.mode,x.planned,x.made,x.waste,x.made==null||x.waste==null?null:x.made-x.waste,esc(x.note),`<button onclick="updateBatch(${x.i})">Edit</button>`])),'<button onclick="exportPlan()">Export log</button>')+
+<label>Note / waste reason<input id="note" maxlength="160" placeholder="Batch note"></label><button class="primary">${!edit?'Add batch':'Save changes'}</button>${!edit?'':'<button type="button" onclick="stopEdit()">Cancel</button>'}</form><div id="ingredients"></div>`)+
+box('Batch log',`<p>${num(sum(rows,x=>x.planned))} planned portions · ${rows.length} batches on ${day}</p>`+table(['Dish','Use','#Plan','#Made','#Waste','#Usable','Note','Waste in stock',''],rows.map(x=>[esc(x.dish),x.mode,x.planned,x.made,x.waste,x.made==null||x.waste==null?null:x.made-x.waste,esc(x.note),(x.waste||0)===(x.booked||0)?(x.waste?label('Booked'):'—'):`<button class="primary" onclick="reviewWaste('${x.id}')">Review waste</button>`,`<button onclick="updateBatch('${x.id}')">Edit</button>`])),'<button onclick="exportPlan()">Export log</button>')+'<div id="stockreview" aria-live="polite"></div>'+
 (rows.length?box('Ingredient totals',`<p>Daily and event quantities are kept separate. Buy the full amount for events.</p>`+table(['Use','Ingredient','#Required','Unit','Record'],rollup(rows).map(r=>r.map(esc)))):'')}
 function scaled(x,n){if(x.q!=null&&x.u&&x.u!='-')return [x.q*n,x.u];let m=String(x.m).trim().match(/^(\d+(?:\.\d+)?)\s*(g|ml|kg|litre|slices?)?$/i);return m?[Number(m[1])*n,m[2]?.toLowerCase()||'recipe units']:[null,x.m||'Check']}
 function rollup(rows){let map=new Map;for(let b of rows)for(let x of D.kit.filter(x=>x.d==b.dish)){let [q,u]=scaled(x,b.planned),k=JSON.stringify([b.mode,x.id||x.n,u]);if(!map.has(k))map.set(k,[b.mode,x.n,0,u,x.id||'Check']);map.get(k)[2]+=q??b.planned;if(q==null)map.get(k)[3]='× '+u}return [...map.values()].map(x=>[x[0],x[1],num(x[2]),x[3],x[4]])}
 function ingredients(){if(!$('ingredients'))return;let xs=D.kit.filter(x=>x.d==chosen),known=xs.filter(x=>x.c!=null&&x.q!=null);$('ingredients').innerHTML=(mode=='Event'?'<div class="notice">Buy all ingredients for this event. No storeroom stock is deducted.</div>':'')+table(['Ingredient','Per serving','#Batch quantity','#Known cost'],xs.map(x=>{let [q,w]=scaled(x,portions);return [esc(x.n)+`<small>${esc(x.id||'Check code')}</small>`,esc(x.m),q==null?esc(portions+' × '+w):num(q)+' '+esc(w),cash(x.q!=null&&x.c!=null?x.q*x.c*portions:null)]}))+`<p>Cost coverage · ${known.length} of ${xs.length} ingredients. ${known.length?'Known subtotal '+cash(sum(known,x=>x.c*x.q*portions))+'. ':''}${known.length<xs.length?'Full cost pending.':''} Recipe units follow the listed measure.</p>`}
 function val(i){let x=$(i).value;return x===''?null:Number(x)}
-function record(e){if(!section.admin)return;e.preventDefault();let made=val('made'),waste=val('waste'),note=$('note').value.trim();if(waste!=null&&(made==null||waste>made))return say('Enter prepared portions and check waste.');if(waste>0&&!note)return say('Give a reason for waste.');let b={day,dish:chosen,planned:portions,mode,made,waste,note};if(edit>=0)S.plans[edit]=b;else S.plans.push(b);edit=-1;save();draw();say('Batch saved locally')}
-function updateBatch(i){if(!section.admin)return;edit=i;let b=S.plans[i];chosen=b.dish;portions=b.planned;mode=b.mode;draw();for(let k of ['made','waste','note'])$(k).value=b[k]??'';window.scrollTo(0,0)}
-function exportPlan(){csv('Kitchen_batches',[['Day','Recipe','Plan','Use','Prepared','Waste','Note'],...S.plans.map(x=>Object.values(x))])}
+function record(e){if(!can())return;e.preventDefault();let made=val('made'),waste=val('waste'),note=$('note').value.trim();if(waste!=null&&(made==null||waste>made))return say('Enter prepared portions and check waste.');if(waste>0&&!note)return say('Give a reason for waste.');let old=S.plans.find(x=>x.id===edit),b={id:old?.id||crypto.randomUUID(),day,dish:chosen,planned:portions,mode,made,waste,note,booked:old?.booked||0};if(old)Object.assign(old,b);else S.plans.push(b);edit='';save('p|'+b.id);draw();say('Batch saved')}
+function updateBatch(id){if(!can())return;let b=S.plans.find(x=>x.id===id);if(!b)return;edit=id;chosen=b.dish;portions=b.planned;mode=b.mode;draw();for(let k of ['made','waste','note'])$(k).value=b[k]??'';window.scrollTo(0,0)}
+function exportPlan(){csv('Kitchen_batches',[['Day','Recipe','Plan','Use','Prepared','Waste','Note'],...S.plans.map(x=>[x.day,x.dish,x.planned,x.mode,x.made,x.waste,x.note])])}
 const fields=['Open','In','Out','Sold','Comp','Waste','Close','Reason'],barItems=()=>D.bars.filter(x=>x.l==loc),key=(x,d=day)=>[d,loc,x.id].join('/'),values=x=>S.bars[key(x)]||[],previous=()=>new Date(Date.parse(day+'T12:00Z')-86400000).toISOString().slice(0,10);
 function bars(){cat='';search='';return heading(2,'Count in the unit shown. Shots are 25 ml each. Main and Bus share a till. Use only verified Bus allocations.',datefield())+
 box(loc=='bus'?'Bus Bar':'Bisou',`<div class="tools"><input aria-label="Find product" placeholder="Find an item or code" oninput="search=this.value;barTable()"><select aria-label="Category" onchange="cat=this.value;barTable()"><option value="">All categories</option>${options(u(barItems().map(x=>x.g)).sort(),cat)}</select><button onclick="carry()">Use prior close</button><button onclick="exportBar()">Export sheet</button></div>
-<p class="muted">17 Dec is a reference only. Enter zero for confirmed none. Untouched fields stay pending. Record stock received under In and transfers issued under Out. Include SECURITY BLUE under Comp.</p><div id="barstats"></div><div id="barcosts"></div><div id="sheet"></div><p>Expected = opening + in − out − sold − comps − waste. Difference = close − expected. Each waste entry needs a reason.</p>`,
+<p class="muted">17 Dec is a reference only. Enter zero for confirmed none. Untouched fields stay pending. Record stock received under In and transfers issued under Out. Include SECURITY BLUE under Comp.</p><div id="barstats"></div><div id="barcosts"></div><div id="sheet"></div><p>Expected = opening + in − out − sold − comps − waste. Difference = close − expected. Each waste entry needs a reason.</p>${account&&section.admin?`<h2>Put this count into stock</h2><p>Every entry above saves by itself. Stock only changes here. The close count becomes the stock balance and the waste is booked. In, Out, Sold and Comp are for checking only: slips, transfers and till sales are booked in Stock database.</p><p>Book the day’s slips and till sales first. If some come in later, review the count again and it corrects itself.</p><button class="primary" onclick="reviewBar()">Review count</button><div id="stockreview" aria-live="polite"></div>`:''}`,
 `<div class="tabs">${['bus','bisou'].map((l,i)=>`<button class="${l==loc?'on':''}" onclick="loc='${l}';go(2)">${['Bus Bar','Bisou'][i]}</button>`).join('')}</div>`)}
 function calc(a){if(!Array.from({length:6},(_,i)=>a[i]).every(x=>Number.isFinite(x)&&x>=0))return [null,null];let b=+(a[0]+a[1]-a[2]-a[3]-a[4]-a[5]).toFixed(4);return [b,a[6]==null?null:+(a[6]-b).toFixed(4)]}
 function bstatus(x){let a=values(x),[b,v]=calc(a);return [num(b),v==null?'—':`<b class="${v?'bad':'success'}">${num(v)}</b>`,a[5]>0&&!a[7]?.trim()?label('Reason due'):v==null?'Pending':label(v||b<0?'Check':'Match')]}
 function barTable(){let xs=barItems().filter(x=>(!cat||cat==x.g)&&(x.n+' '+x.id).toLowerCase().includes(search.toLowerCase()));$('sheet').innerHTML=table(['Product','#17 Dec',...fields.slice(0,7),'#Expected','#Diff','Waste reason','Status'],xs.map(x=>{let a=values(x),[b,v,s]=bstatus(x);return [esc(x.n)+`<small>${esc(x.id)} · ${esc(x.u)}</small>`,num(x.q),...fields.slice(0,7).map((f,j)=>`<input aria-label="${esc(x.n)} ${f}" min="0" step="any" type="number" placeholder="–" value="${a[j]??''}" oninput="entry(this,'${x.id}',${j})">`),b,v,`<input class="reason" aria-label="${esc(x.n)} reason" placeholder="If wasted" maxlength="140" value="${esc(a[7])}" oninput="entry(this,'${x.id}',7)">`,s]}),'bargrid');stats();applyRole()}
 function stats(){$("barcosts").innerHTML=coststrip(loc);let xs=barItems(),complete=xs.filter(x=>calc(values(x))[1]!=null),due=xs.filter(x=>values(x)[5]>0&&!values(x)[7]?.trim());$('barstats').innerHTML=`<div class="row"><b>${complete.length} of ${xs.length} compared</b><span>${complete.filter(x=>calc(values(x))[1]!=0).length} differences · ${due.length} reasons due</span></div><div class="track"><i style="width:${100*complete.length/xs.length}%;background:#297055"></i></div>`}
-function entry(el,id,j){if(!section.admin)return;let x=barItems().find(x=>x.id==id),a=values(x);a[j]=j==7?el.value:el.value===''||!el.validity.valid?null:Number(el.value);S.bars[key(x)]=a;save();let cells=el.closest('tr').cells;[9,10,12].forEach((n,i)=>cells[n].innerHTML=bstatus(x)[i]);stats()}
-function carry(){if(!section.admin)return;let n=0;for(let x of barItems()){let p=previous()=='2026-12-17'?x.q:S.bars[key(x,previous())]?.[6],a=values(x);if(p!=null&&a[0]==null){a[0]=p;S.bars[key(x)]=a;n++}}save();barTable();say(n+' openings copied from '+previous()+'. Existing openings kept.')}
+function entry(el,id,j){if(!can())return;let x=barItems().find(x=>x.id==id),a=values(x);a[j]=j==7?el.value:el.value===''||!el.validity.valid?null:Number(el.value);S.bars[key(x)]=a;save('b|'+key(x));clearReview();let cells=el.closest('tr').cells;[9,10,12].forEach((n,i)=>cells[n].innerHTML=bstatus(x)[i]);stats()}
+function carry(){if(!can())return;let n=0,keys=[];for(let x of barItems()){let p=previous()=='2026-12-17'?x.q:S.bars[key(x,previous())]?.[6],a=values(x);if(p!=null&&a[0]==null){a[0]=p;S.bars[key(x)]=a;keys.push('b|'+key(x));n++}}save(...keys);barTable();say(n+' openings copied from '+previous()+'. Existing openings kept.')}
 function exportBar(){csv(loc+'_'+day,[['Day','Bar','Code','Item','Unit','17 Dec',...fields,'Expected','Difference','Unit cost','Waste cost','Review'],...barItems().map(x=>{let a=values(x);return [day,loc,x.id,x.n,x.u,x.q,...fields.map((_,j)=>a[j]),...calc(a),x.c,a[5]!=null&&x.c>0?+(a[5]*x.c).toFixed(2):null,a[5]>0&&!a[7]?.trim()?'Reason due':calc(a)[1]==null?'Incomplete':calc(a)[1]?'Check':'Match']})])}
 
 const places={storeroom:'Main Storeroom',main:'Main Bar',kitchen:'Kitchen',bus:'Bus Bar',bisou:'Bisou',back:'Back Stock',braai:'Braai Box'},deps=['Main + Bus','Kitchen','Bisou','Braai Box'],finCols=['Sales ex VAT','Cost sold','Comp cost','Waste cost','Other loss','Expenses'];
 function finance(){let purchased=D.buy.filter(r=>r[1]==day);return heading(3,'Daily department review · use one consistent cost basis and exclude VAT from revenue.',datefield())+
-box('Daily trading result',`<p>Enter verified totals for ${day}. Include stock issued free under Comp cost and exclude it from revenue. Use cost prices for losses. Keep waste separate from other confirmed losses.</p>`+
+box('Daily trading result',`<p>Enter verified totals for ${day}. Include stock issued free under Comp cost and exclude it from revenue. Use cost prices for losses. Keep waste separate from other confirmed losses. These rand totals save for all accounts. They do not change stock quantities.</p>`+
 table(['Department','#Deliveries',...finCols,'#Result','#Margin'],deps.map((n,i)=>{let rows=purchased.filter(r=>n=='Main + Bus'?['main','bus'].includes(r[2]):places[r[2]]==n),a=S.fin[day+'/'+i]||[];return [n,rows.length?cash(sum(rows,r=>r[5])):'—',...finCols.map((f,j)=>`<input type="number" min="0" step=".01" placeholder="–" aria-label="${n} ${f}" value="${a[j]??''}" oninput="finEdit(this,${i},${j})">`),`<b id="res${i}"></b>`,`<b id="margin${i}"></b>`]}))+
 `<p class="muted">Result = sales less cost of goods sold, comps, waste, other losses and allocated expenses. Enter a confirmed 0 where applicable. Exclude those same charges from cost sold to avoid counting twice. Deliveries are shown separately.</p><div id="finstatus" class="notice"></div>`,
 '<button onclick="exportFin()">Export day</button>')+
@@ -132,7 +275,7 @@ table(['Provisional allocation','Groups included','#Till total'],[...deps,'Unall
 box('Delivery register',`<p>18–19 Dec · Recorded invoice lines before empty-keg credits · ${cash(totalBuy)}</p>`+table(['Date','Destination','Item','Receipt','#Line','#Value'],D.buy.map(([id,dt,l,n,ref,v])=>[dt,places[l],esc(n),esc(ref),id,cash(v)])),'<button onclick="exportBuy()">Export register</button>')+
 box('Expenses awaiting allocation',table(['Date','Category','#Amount'],D.exp.map(x=>[x.day,esc(x.category),cash(x.total)]))+`<p>Recorded expenses are separate from purchases. Allocate them once when confirming the daily totals.</p>`)}
 function exportBuy(){csv('Deliveries_18-19_Dec',[['ID','Date','Location','Product','Supplier slip','Amount'],...D.buy])}
-function finEdit(el,i,j){if(!section.admin)return;let a=S.fin[day+'/'+i]||[];a[j]=el.value===''||!el.validity.valid?null:+el.value;S.fin[day+'/'+i]=a;save();compute()}
+function finEdit(el,i,j){if(!can())return;let a=S.fin[day+'/'+i]||[];a[j]=el.value===''||!el.validity.valid?null:+el.value;S.fin[day+'/'+i]=a;save('f|'+day+'/'+i);compute()}
 function results(i){let a=S.fin[day+'/'+i]||[];let v=finCols.every((_,j)=>Number.isFinite(a[j]))?Math.round((a[0]-sum(a.slice(1)))*100)/100:null;return [v,v!=null&&a[0]>0?(100*v/a[0]).toFixed(1)+'%':'—']}
 function compute(){let done=0,total=0;deps.forEach((n,i)=>{let [v,m]=results(i);$('res'+i).textContent=v==null?'Pending':cash(v);$('margin'+i).textContent=m;if(v!=null){done++;total+=v}});$('finstatus').textContent=done==4?'Combined result from entered figures · '+cash(total):done+' of 4 complete. Combined result pending.'}
 function exportFin(){csv('Department_'+day,[['Day','Department',...finCols,'Result','Margin'],...deps.map((n,i)=>[day,n,...finCols.map((_,j)=>S.fin[day+'/'+i]?.[j]),...results(i)])])}
@@ -157,9 +300,12 @@ function basket(location,date){
  })
 }
 function coststrip(l){let a=basket(l,day);return '<div class="row" style="padding:12px 0">'+a.map((r,j)=>`<div><small>${['Received','Sold','Comps','Waste'][j]} at cost</small><h3>${cash(r.amt)}</h3><span class="detail">${r.done}/${r.total} entered${r.unknown?' · '+r.unknown+' unpriced':''}</span></div>`).join('')+'</div>'}
-function barCosts(){return box('Count sheet costs',`<p>${day} · Known subtotals from local bar entries, using product unit costs. Missing prices are excluded. Check coverage before using these values. Bus Bar is only part of the shared till.</p><div class="item"><b>Bus Bar</b>${coststrip('bus')}</div><div class="item"><b>Bisou</b>${coststrip('bisou')}</div>`)}
+function barCosts(){return box('Count sheet costs',`<p>${day} · Known subtotals from saved bar entries, using product unit costs. Missing prices are excluded. Check coverage before using these values. Bus Bar is only part of the shared till.</p><div class="item"><b>Bus Bar</b>${coststrip('bus')}</div><div class="item"><b>Bisou</b>${coststrip('bisou')}</div>`)}
 
-draw()
+if(account)load();else draw();
+window.addEventListener('pagehide',()=>{if(Q.size)flush()});
+window.addEventListener('online',flush);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();else if(ready)load(true)});
 </script>
 <script>const elById=id=>document.getElementById(id), enc=new TextEncoder(), dec=new TextDecoder(), bytes=s=>Uint8Array.from(atob(s),x=>x.charCodeAt(0));
 const scope='Boma Dashboard / 2026-12-20 / 3decdc907956470ad6c589d2a4d30258';
@@ -181,12 +327,14 @@ async function unlockDashboard(raw,uid){
  const key=await rawKey(raw),buf=bytes(block[1]);
  const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:buf.slice(0,12),additionalData:enc.encode(scope)},key,buf.slice(12));
  const snapshot=JSON.parse(dec.decode(plain));
- let drafts=null,problem=false;
+ let drafts=null,problem=false,pending=null;
  const storageName='boma-planning-20261220.'+(uid||'legacy');
- try{let val=section.admin&&localStorage.getItem(storageName);if(val){const v=bytes(val);drafts=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:v.slice(0,12),additionalData:enc.encode(storageName)},key,v.slice(12))))}}catch{problem=true}
+ const readDraft=async name=>{const val=section.admin&&localStorage.getItem(name);if(!val)return null;const v=bytes(val);return JSON.parse(dec.decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:v.slice(0,12),additionalData:enc.encode(name)},key,v.slice(12))))};
+ try{drafts=await readDraft(storageName)}catch{problem=true}
+ try{pending=await readDraft(storageName+'.waiting')}catch{}
  account=uid;storeKey=key;opened=true;
  elById('access').remove();document.body.classList.remove('locked');
- startDashboard(snapshot,drafts,storageName,problem);
+ startDashboard(snapshot,drafts,storageName,problem,pending);
  }finally{loading=false;raw.fill(0)}
 }
 async function persistDraft(name,s){if(!section.admin)return;
@@ -201,6 +349,6 @@ async function persistDraft(name,s){if(!section.admin)return;
 if(section)unlockDashboard(section.raw(),section.uid).catch(()=>{
  const info=elById('access');if(info)info.textContent='Could not open dashboard. Sign in again to retry.';
 });
-function startDashboard(snapshot,drafts,storageName,problem){
-window.reportState={snapshot,drafts,storageName,problem};const code=document.createElement("script");code.textContent=document.getElementById("dashboardCode").textContent;document.body.appendChild(code)}
+function startDashboard(snapshot,drafts,storageName,problem,pending){
+window.reportState={snapshot,drafts,storageName,problem,pending};const code=document.createElement("script");code.textContent=document.getElementById("dashboardCode").textContent;document.body.appendChild(code)}
 </script></body></html>
