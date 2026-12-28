@@ -350,19 +350,19 @@ const deptKnown=v=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(Number(v));
 function deptStartDate(end,days){let d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-days+1);return d.toISOString().slice(0,10)}
 async function deptAll(build){let out=[];for(let offset=0;;offset+=1000){const r=await build().range(offset,offset+999);if(r.error)throw Error(r.error.message);out.push(...r.data);if(r.data.length<1000)return out}}
 function deptPanel(){
- if(!account)return box('Braai Box & Bisou performance','<p>Sign in with a stock account for live cost allocations and till sales.</p>');
- return box('Braai Box & Bisou performance', '<p>Confirmed supplier costs, stock issues, and actual trading results. Stock received is spending, not necessarily the cost of goods sold. Transfers are not a second purchase.</p><div class="tools"><label>Period ending '+esc(day)+'<select id="deptperiod" aria-label="Department report period" onchange="deptRange=+this.value;departmentLive()"><option value="1" '+(deptRange===1?'selected':'')+'>Selected day</option><option value="7" '+(deptRange===7?'selected':'')+'>Last 7 days</option><option value="30" '+(deptRange===30?'selected':'')+'>Last 30 days</option></select></label><button onclick="departmentLive()">Refresh</button><button onclick="deptExport()">Export detail CSV</button></div><div id="deptlive" aria-live="polite">Loading live figures…</div>');
+ if(!account)return box('Department performance','<p>Sign in with a stock account for live cost allocations and till sales.</p>');
+ return box('Department performance', '<p>Confirmed supplier costs, stock issues, and actual trading results. Main and Bus Bar stock movements are separate; shared till revenue and verified gross profit appear only once, under Main + Bus combined. Transfers are not a second purchase.</p><div class="tools"><label>Period ending '+esc(day)+'<select id="deptperiod" aria-label="Department report period" onchange="deptRange=+this.value;departmentLive()"><option value="1" '+(deptRange===1?'selected':'')+'>Selected day</option><option value="7" '+(deptRange===7?'selected':'')+'>Last 7 days</option><option value="30" '+(deptRange===30?'selected':'')+'>Last 30 days</option></select></label><button onclick="departmentLive()">Refresh</button><button onclick="deptExport()">Export detail CSV</button></div><div id="deptlive" aria-live="polite">Loading live figures…</div>');
 }
-function deptExport(){if(!deptReportRows.length){say('No live figures to export.');return}csv('Braai_Box_Bisou_'+day,deptReportRows)}
+function deptExport(){if(!deptReportRows.length){say('No live figures to export.');return}csv('Boma_Department_Report_'+day,deptReportRows)}
 async function departmentLive(){
  const out=$('deptlive'),token=++deptReportToken;if(!out||!db)return;
- const end=day,start=deptStartDate(end,deptRange),depts=['Braai Box','Bisou'],ids=['braai','bisou'];
+ const end=day,start=deptStartDate(end,deptRange),depts=['Braai Box','Bisou','Main Bar','Bus Bar','Main + Bus'],ids=['braai','bisou','main','bus',null];
  out.textContent='Checking allocated costs, stock movements and sales…';
  deptReportRows=[];
  try{
  const [alloc,moves,financeRows,posted]=await Promise.all([
   deptAll(()=>db.from('department_cost_lines').select('*').gte('day',start).lte('day',end).eq('void',false).order('id')),
-  deptAll(()=>db.from('movements').select('id,day,type,product_id,from_place,to_place,qty,notes').gte('day',start).lte('day',end).eq('void',false).or('to_place.in.(braai,bisou),from_place.in.(braai,bisou)').order('id')),
+  deptAll(()=>db.from('movements').select('id,day,type,product_id,from_place,to_place,qty,notes').gte('day',start).lte('day',end).eq('void',false).or('to_place.in.(braai,bisou,main,bus),from_place.in.(braai,bisou,main,bus)').order('id')),
   deptAll(()=>db.from('department_days').select('day,dept,sales,cost_sold,comp_cost,waste_cost,other_loss,expenses').gte('day',start).lte('day',end).in('dept',depts).order('day')),
   deptAll(()=>db.from('till_imports').select('id,business_day,report_from,run_at,file_name,status').gte('business_day',start).lte('business_day',end).eq('status','posted').order('id'))
  ]);
@@ -370,7 +370,7 @@ async function departmentLive(){
  const productIds=[...new Set(moves.map(m=>m.product_id).filter(Boolean))],pmap=new Map();
  for(let i=0;i<productIds.length;i+=100){const q=await db.from('products').select('id,name,unit,cost').in('id',productIds.slice(i,i+100));if(q.error)throw Error(q.error.message);q.data.forEach(p=>pmap.set(p.id,p))}
  let till=[];
- for(let i=0;i<posted.length;i+=50){const subset=posted.slice(i,i+50).map(x=>x.id);till.push(...await deptAll(()=>db.from('sales_lines').select('id,import_id,day,place_id,place_text,amount,comp,deducted').in('import_id',subset).gte('day',start).lte('day',end).or('place_id.in.(braai,bisou),place_text.in.("Braai Box",Bisou)').order('id')))}
+ for(let i=0;i<posted.length;i+=50){const subset=posted.slice(i,i+50).map(x=>x.id);till.push(...await deptAll(()=>db.from('sales_lines').select('id,import_id,day,place_id,place_text,amount,comp,deducted').in('import_id',subset).gte('day',start).lte('day',end).or('place_id.in.(braai,bisou,main,bus),place_text.in.("Braai Box",Bisou,"Bisou bar","Main + Bus","Main Bar","Bus Bar")').order('id')))}
  if(!out.isConnected||token!==deptReportToken)return;
  const linked=new Map(alloc.filter(x=>x.movement_id!=null).map(x=>[String(x.movement_id),x]));
  const liveRows=[],exportRows=[['Date from','Date to','Section','Record type','Date','Reference','Item','Quantity','Unit','Value ZAR','Status']];
@@ -379,37 +379,37 @@ async function departmentLive(){
  let html='<p><b>'+esc(start)+' to '+esc(end)+'</b> · Invoice amounts include tax as supplied; trading result uses verified consistent ex-VAT basis. Missing figures remain pending.</p>';
  const covered=(rows,key)=>rows.length===expectedDays&&rows.every(r=>deptKnown(r[key]))?sum(rows,r=>Number(r[key])):null;
  for(let d=0;d<depts.length;d++){
-  const dept=depts[d],id=ids[d],a=alloc.filter(x=>x.dept===dept),f=financeRows.filter(x=>x.dept===dept),inMoves=moves.filter(x=>x.to_place===id&&['Delivery','Transfer'].includes(x.type));
+  const dept=depts[d],id=ids[d],shared=id===null,bar=id==='main'||id==='bus',a=alloc.filter(x=>x.dept===dept),f=financeRows.filter(x=>x.dept===dept),inMoves=shared?[]:moves.filter(x=>x.to_place===id&&['Delivery','Transfer'].includes(x.type));
   const purchases=a.filter(x=>x.kind==='Direct purchase'),transfers=a.filter(x=>x.kind==='Transfer cost'),opex=a.filter(x=>x.kind==='Operating expense');
-  const verifiedSales=covered(f,'sales'),verifiedCost=covered(f,'cost_sold'),gross=verifiedSales!=null&&verifiedCost!=null?verifiedSales-verifiedCost:null;
+  const verifiedSales=bar?null:covered(f,'sales'),verifiedCost=bar?null:covered(f,'cost_sold'),gross=verifiedSales!=null&&verifiedCost!=null?verifiedSales-verifiedCost:null;
   const allCosts=['cost_sold','comp_cost','waste_cost','other_loss','expenses'].map(k=>covered(f,k));
   const result=verifiedSales!=null&&allCosts.every(deptKnown)?verifiedSales-sum(allCosts):null;
   const missing=inMoves.filter(m=>!linked.has(String(m.id)));
   const priced=missing.filter(m=>deptKnown(pmap.get(m.product_id)?.cost)&&Number(pmap.get(m.product_id).cost)>0);
   const estimated=sum(priced,m=>Number(m.qty)*Number(pmap.get(m.product_id).cost));
-  const rawTill=till.filter(x=>!x.comp&&(x.place_id===id||(!x.place_id&&x.place_text===dept)));
+  const rawTill=bar?[]:till.filter(x=>!x.comp&&(shared?(['main','bus'].includes(x.place_id)||(!x.place_id&&['Main + Bus','Main Bar','Bus Bar'].includes(x.place_text))):(x.place_id===id||(!x.place_id&&(x.place_text===dept||(id==='bisou'&&x.place_text==='Bisou bar'))))));
   const tillTotal=rawTill.length?amountSum(rawTill):null;
   const imports=posted.filter(p=>rawTill.some(x=>x.import_id===p.id));
-  html+='<section class="box" style="margin:14px 0"><h2>'+esc(dept)+'</h2><div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">'+
-   [['Supplier stock spending',purchases.length?cash(amountSum(purchases)):'Pending',purchases.length+' verified invoice lines'],
+  html+='<section class="box" style="margin:14px 0"><h2>'+esc(dept)+(shared?' combined':'')+'</h2>'+(bar?'<p>Stock movements and documented costs for this bar only. Till sales and gross profit are shown under Main + Bus combined.</p>':shared?'<p>Shared trading activity only. Individual bar spending and stock receipts are listed above and are not counted again here.</p>':'')+'<div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">'+
+   [...(!shared?[['Supplier stock spending',purchases.length?cash(amountSum(purchases)):'Pending',purchases.length+' verified invoice lines'],
     ['Allocated stock transfers',transfers.length?cash(amountSum(transfers)):'Pending',transfers.length+' costed transfer lines; not new purchases'],
-    ['Operating purchases',opex.length?cash(amountSum(opex)):'Pending',opex.length+' verified operating lines'],
+    ['Operating purchases',opex.length?cash(amountSum(opex)):'Pending',opex.length+' verified operating lines'],['Stock received',String(inMoves.length),inMoves.filter(m=>m.type==='Delivery').length+' delivery lines / '+inMoves.filter(m=>m.type==='Transfer').length+' transfer lines']]:[]),...(!bar?[
     ['Verified sales ex VAT',deptMoney(verifiedSales),f.filter(x=>deptKnown(x.sales)).length+'/'+expectedDays+' days confirmed'],
     ['Verified cost of goods sold',deptMoney(verifiedCost),f.filter(x=>deptKnown(x.cost_sold)).length+'/'+expectedDays+' days confirmed'],
     ['Gross profit',deptMoney(gross),gross!=null&&verifiedSales>0?(100*gross/verifiedSales).toFixed(1)+'% gross margin':'Awaiting confirmed sales and cost'],
-    ['Trading contribution',deptMoney(result),'After comps, waste, other losses and expenses']
+    ['Trading contribution',deptMoney(result),'After comps, waste, other losses and expenses']]:[])
    ].map(([label,value,detail])=>'<div class="card"><small>'+esc(label)+'</small><strong class="big" style="font-size:1.35rem">'+esc(value)+'</strong><p>'+esc(detail)+'</p></div>').join('')+'</div>'+
-   '<p><b>Stock issues awaiting exact cost:</b> '+missing.length+' of '+inMoves.length+' inbound delivery/transfer lines. '+(priced.length?cash(estimated)+' current-price estimate across '+priced.length+' lines (not included in confirmed spending); ':'')+(missing.length-priced.length)+' lack a usable catalog cost.</p>'+
-   '<p><b>Booked till subtotal:</b> '+deptMoney(tillTotal)+' · '+rawTill.length+' allocated non-comp lines. This is a partial bookkeeping subtotal, not verified daily revenue. Import coverage may span multiple trading days.</p>'+
-   (imports.length?table(['Import','#Booked date','Report from','Report to'],imports.map(x=>[esc(x.file_name||'#'+x.id),esc(x.business_day),esc(x.report_from||'Unknown'),esc(x.run_at||'Unknown')])):'<p>No posted till lines allocated to this department in the selected period.</p>')+'</section>';
-  exportRows.push([start,end,dept,'Verified sales ex VAT',end,'Department totals','',null,null,verifiedSales,verifiedSales==null?'Pending':'Confirmed'],[start,end,dept,'Verified COGS',end,'Department totals','',null,null,verifiedCost,verifiedCost==null?'Pending':'Confirmed'],[start,end,dept,'Gross profit',end,'Department totals','',null,null,gross,gross==null?'Pending':'Confirmed']);
+   (!shared?'<p><b>Stock issues awaiting exact cost:</b> '+missing.length+' of '+inMoves.length+' inbound delivery/transfer lines. '+(priced.length?cash(estimated)+' current-price estimate across '+priced.length+' lines (not included in confirmed spending); ':'')+(missing.length-priced.length)+' lack a usable catalog cost.</p>':'')+
+   (!bar?'<p><b>Booked till subtotal:</b> '+deptMoney(tillTotal)+' · '+rawTill.length+' allocated non-comp lines. This is a partial bookkeeping subtotal, not verified daily revenue. Import coverage may span multiple trading days.</p>'+
+   (imports.length?table(['Import','#Booked date','Report from','Report to'],imports.map(x=>[esc(x.file_name||'#'+x.id),esc(x.business_day),esc(x.report_from||'Unknown'),esc(x.run_at||'Unknown')])):'<p>No posted till lines allocated to this department in the selected period.</p>'):'')+'</section>';
+  if(!bar)exportRows.push([start,end,dept,'Verified sales ex VAT',end,'Department totals','',null,null,verifiedSales,verifiedSales==null?'Pending':'Confirmed'],[start,end,dept,'Verified COGS',end,'Department totals','',null,null,verifiedCost,verifiedCost==null?'Pending':'Confirmed'],[start,end,dept,'Gross profit',end,'Department totals','',null,null,gross,gross==null?'Pending':'Confirmed']);
   for(const x of a)exportRows.push([start,end,dept,x.kind,x.day,x.supplier+' '+x.receipt_ref+' / '+x.line_ref,x.item,x.qty,x.unit,x.amount,'Verified invoice allocation']);
   for(const m of inMoves){const p=pmap.get(m.product_id),a=linked.get(String(m.id)),est=!a&&deptKnown(p?.cost)&&Number(p.cost)>0?Number(m.qty)*Number(p.cost):null;liveRows.push([esc(dept),esc(m.day),esc(m.type)+'<small>#'+esc(m.id)+' · '+esc(places[m.from_place]||'Supplier')+'</small>',esc(p?.name||m.product_id),num(Number(m.qty))+' '+esc(p?.unit||''),a?cash(Number(a.amount)):est==null?'Pending':cash(est)+' (estimate)',a?'Verified receipt cost':'Cost allocation pending']);if(!a)exportRows.push([start,end,dept,m.type,m.day,'Movement '+m.id,p?.name||m.product_id,m.qty,p?.unit,est,est==null?'Pending cost':'Est. catalog cost (not confirmed)'])}
  }
  deptReportRows=exportRows;
  html+=box('Verified allocation register', '<p>Only physically received or issued items with source references belong here. Each invoice line is allocated once. Count corrections, buying requests and historical balance edits are excluded.</p>'+table(['Date','Department','Type','Supplier / receipt / line','Item','#Quantity','#Amount','Movement / expense'],alloc.map(x=>[esc(x.day),esc(x.dept),esc(x.kind),esc(x.supplier)+'<small>'+esc(x.receipt_ref)+' · '+esc(x.line_ref)+'</small>',esc(x.item),num(Number(x.qty))+' '+esc(x.unit),cash(Number(x.amount)),x.movement_id?'Movement #'+esc(x.movement_id):x.expense_id?'Expense #'+esc(x.expense_id):'See source receipt'])))+
  box('Incoming stock movements and price checks',table(['Department','Date','Movement','Item','#Quantity','#Cost','Status'],liveRows))+
- box('How to close the day','<p>Enter verified till revenue, recipe or stock-consumption cost, comps, waste and other operating charges in Daily trading result below. Do not deduct purchasing spend a second time. Where till exports cover multiple dates or are shared between locations, reconcile them before entering daily results.</p>');
+ box('How to close the day','<p>Enter verified till revenue, recipe or stock-consumption cost, comps, waste and other operating charges in Daily trading result below. Do not deduct purchasing spend a second time. Where till exports cover multiple dates, reconcile them before entering daily results. Enter Main and Bus together in the existing Main + Bus row; do not assume a per-bar split.</p>');
  out.innerHTML=html;
  }catch(e){if(out.isConnected&&token===deptReportToken)out.innerHTML='<div class="notice">Live department report unavailable: '+esc(e.message)+'</div>'}
 }
