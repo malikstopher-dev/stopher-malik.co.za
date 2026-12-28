@@ -92,7 +92,7 @@ function openWorkspace(data){
 }
 const views={dashboard:['Dashboard','/stock/planning.html'],live:['Live stock','/stock/live.html'],database:['Stock database','/stock/db/'],staff:['Staff register','/stock/staff/']};
 let current='';
-const aliases={overview:'live',sheets:'live',day:'live',range:'live',movements:'live',slips:'live',expenses:'live',damages:'live',bookings:'live',equipment:'live',roster:'live',buy:'live',stock:'database',moves:'database',till:'database',batch:'database',balances:'dashboard',count:'dashboard'};
+const aliases={overview:'live',sheets:'live',day:'live',range:'live',movements:'live',slips:'live',expenses:'live',damages:'live',bookings:'live',equipment:'live',roster:'live',buy:'live',stock:'database',moves:'database',till:'database',batch:'database',balances:'dashboard',count:'dashboard',departments:'dashboard'};
 // Staff register pages are #staff, #staff-pay and so on, because Live stock has its own #roster.
 const staffPage=hash=>/^staff-(today|grid|roster|summary|pay|staff)$/.exec(hash)?.[1];
 function route(){

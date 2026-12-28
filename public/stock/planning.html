@@ -235,7 +235,7 @@ function backup(){download('Boma_drafts_'+day+'.json',JSON.stringify(S,null,2),'
 
 const D=snapshot,$=elById;
 const pages=['Overview','Production planner','Bar counts','Departments','19 Dec count','Receipt review','Live balances'];
-let page=location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,S={bars:{},plans:[],fin:{},answers:{}};
+let page=location.hash==='#departments'?3:location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,S={bars:{},plans:[],fin:{},answers:{}};
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>n==null?'—':Number(n.toFixed(4)).toLocaleString('en-ZA',{maximumFractionDigits:4}),cash=n=>n==null?'—':'R'+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/,/g,'.'),sum=(xs,f=x=>x)=>xs.reduce((a,x)=>a+f(x),0),u=x=>[...new Set(x)],label=s=>`<span class="tag ${s=='Below'||s=='Confirm'?'red':s=='Above'||s=='Check'?'amber':s=='Booked'?'grey':''}">${esc(s)}</span>`;
 
@@ -255,7 +255,7 @@ function applyRole(){
  document.querySelectorAll('[oninput^="entry("],[oninput^="finEdit("],[oninput^="setAnswer("]').forEach(n=>{n.disabled=true;n.placeholder='—'});
  const f=$('batch');if(f)f.onsubmit=e=>e.preventDefault();
 }
-function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3)compute();if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
+function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3){compute();departmentLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
 const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
 async function liveSummary(){
  const b=$('liveSummary');if(!b||!db)return;
@@ -305,9 +305,9 @@ function carry(){if(!can())return;let n=0,keys=[];for(let x of barItems()){let p
 function exportBar(){csv(loc+'_'+day,[['Day','Bar','Code','Item','Unit','17 Dec',...fields,'Expected','Difference','Unit cost','Waste cost','Review'],...barItems().map(x=>{let a=values(x);return [day,loc,x.id,x.n,x.u,x.q,...fields.map((_,j)=>a[j]),...calc(a),x.c,a[5]!=null&&x.c>0?+(a[5]*x.c).toFixed(2):null,a[5]>0&&!a[7]?.trim()?'Reason due':calc(a)[1]==null?'Incomplete':calc(a)[1]?'Check':'Match']})])}
 
 const places={storeroom:'Main Storeroom',main:'Main Bar',kitchen:'Kitchen',bus:'Bus Bar',bisou:'Bisou',back:'Back Stock',braai:'Braai Box'},deps=['Main + Bus','Kitchen','Bisou','Braai Box'],finCols=['Sales ex VAT','Cost sold','Comp cost','Waste cost','Other loss','Expenses'];
-function finance(){let purchased=D.buy.filter(r=>r[1]==day);return heading(3,'Daily department review · use one consistent cost basis and exclude VAT from revenue.',datefield())+
+function finance(){let purchased=D.buy.filter(r=>r[1]==day);return heading(3,'Department costing, live stock allocations and verified trading results.',datefield())+deptPanel()+
 box('Daily trading result',`<p>Enter verified totals for ${day}. Include stock issued free under Comp cost and exclude it from revenue. Use cost prices for losses. Keep waste separate from other confirmed losses. These rand totals save for all accounts. They do not change stock quantities.</p>`+
-table(['Department','#Deliveries',...finCols,'#Result','#Margin'],deps.map((n,i)=>{let rows=purchased.filter(r=>n=='Main + Bus'?['main','bus'].includes(r[2]):places[r[2]]==n),a=S.fin[day+'/'+i]||[];return [n,rows.length?cash(sum(rows,r=>r[5])):'—',...finCols.map((f,j)=>`<input type="number" min="0" step=".01" placeholder="–" aria-label="${n} ${f}" value="${a[j]??''}" oninput="finEdit(this,${i},${j})">`),`<b id="res${i}"></b>`,`<b id="margin${i}"></b>`]}))+
+table(['Department','#18–19 Dec legacy deliveries',...finCols,'#Result','#Margin'],deps.map((n,i)=>{let rows=purchased.filter(r=>n=='Main + Bus'?['main','bus'].includes(r[2]):places[r[2]]==n),a=S.fin[day+'/'+i]||[];return [n,rows.length?cash(sum(rows,r=>r[5])):'—',...finCols.map((f,j)=>`<input type="number" min="0" step=".01" placeholder="–" aria-label="${n} ${f}" value="${a[j]??''}" oninput="finEdit(this,${i},${j})">`),`<b id="res${i}"></b>`,`<b id="margin${i}"></b>`]}))+
 `<p class="muted">Result = sales less cost of goods sold, comps, waste, other losses and allocated expenses. Enter a confirmed 0 where applicable. Exclude those same charges from cost sold to avoid counting twice. Deliveries are shown separately.</p><div id="finstatus" class="notice"></div>`,
 '<button onclick="exportFin()">Export day</button>')+
 barCosts()+box('Idealpos sales by group',`<p>17 Dec 06:00 – 19 Dec 06:00 · Two trading days · Item Sales(7).xlsx · Includes VAT</p>`+
@@ -342,6 +342,77 @@ function basket(location,date){
 }
 function coststrip(l){let a=basket(l,day);return '<div class="row" style="padding:12px 0">'+a.map((r,j)=>`<div><small>${['Received','Sold','Comps','Waste'][j]} at cost</small><h3>${cash(r.amt)}</h3><span class="detail">${r.done}/${r.total} entered${r.unknown?' · '+r.unknown+' unpriced':''}</span></div>`).join('')+'</div>'}
 function barCosts(){return box('Count sheet costs',`<p>${day} · Known subtotals from saved bar entries, using product unit costs. Missing prices are excluded. Check coverage before using these values. Bus Bar is only part of the shared till.</p><div class="item"><b>Bus Bar</b>${coststrip('bus')}</div><div class="item"><b>Bisou</b>${coststrip('bisou')}</div>`)}
+
+
+let deptRange=1,deptReportRows=[],deptReportToken=0;
+const deptMoney=v=>v==null?'Pending':cash(Number(v));
+const deptKnown=v=>v!==null&&v!==''&&v!==undefined&&Number.isFinite(Number(v));
+function deptStartDate(end,days){let d=new Date(end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-days+1);return d.toISOString().slice(0,10)}
+async function deptAll(build){let out=[];for(let offset=0;;offset+=1000){const r=await build().range(offset,offset+999);if(r.error)throw Error(r.error.message);out.push(...r.data);if(r.data.length<1000)return out}}
+function deptPanel(){
+ if(!account)return box('Braai Box & Bisou performance','<p>Sign in with a stock account for live cost allocations and till sales.</p>');
+ return box('Braai Box & Bisou performance', '<p>Confirmed supplier costs, stock issues, and actual trading results. Stock received is spending, not necessarily the cost of goods sold. Transfers are not a second purchase.</p><div class="tools"><label>Period ending '+esc(day)+'<select id="deptperiod" aria-label="Department report period" onchange="deptRange=+this.value;departmentLive()"><option value="1" '+(deptRange===1?'selected':'')+'>Selected day</option><option value="7" '+(deptRange===7?'selected':'')+'>Last 7 days</option><option value="30" '+(deptRange===30?'selected':'')+'>Last 30 days</option></select></label><button onclick="departmentLive()">Refresh</button><button onclick="deptExport()">Export detail CSV</button></div><div id="deptlive" aria-live="polite">Loading live figures…</div>');
+}
+function deptExport(){if(!deptReportRows.length){say('No live figures to export.');return}csv('Braai_Box_Bisou_'+day,deptReportRows)}
+async function departmentLive(){
+ const out=$('deptlive'),token=++deptReportToken;if(!out||!db)return;
+ const end=day,start=deptStartDate(end,deptRange),depts=['Braai Box','Bisou'],ids=['braai','bisou'];
+ out.textContent='Checking allocated costs, stock movements and sales…';
+ deptReportRows=[];
+ try{
+ const [alloc,moves,financeRows,posted]=await Promise.all([
+  deptAll(()=>db.from('department_cost_lines').select('*').gte('day',start).lte('day',end).eq('void',false).order('id')),
+  deptAll(()=>db.from('movements').select('id,day,type,product_id,from_place,to_place,qty,notes').gte('day',start).lte('day',end).eq('void',false).or('to_place.in.(braai,bisou),from_place.in.(braai,bisou)').order('id')),
+  deptAll(()=>db.from('department_days').select('day,dept,sales,cost_sold,comp_cost,waste_cost,other_loss,expenses').gte('day',start).lte('day',end).in('dept',depts).order('day')),
+  deptAll(()=>db.from('till_imports').select('id,business_day,report_from,run_at,file_name,status').gte('business_day',start).lte('business_day',end).eq('status','posted').order('id'))
+ ]);
+ if(!out.isConnected||token!==deptReportToken)return;
+ const productIds=[...new Set(moves.map(m=>m.product_id).filter(Boolean))],pmap=new Map();
+ for(let i=0;i<productIds.length;i+=100){const q=await db.from('products').select('id,name,unit,cost').in('id',productIds.slice(i,i+100));if(q.error)throw Error(q.error.message);q.data.forEach(p=>pmap.set(p.id,p))}
+ let till=[];
+ for(let i=0;i<posted.length;i+=50){const subset=posted.slice(i,i+50).map(x=>x.id);till.push(...await deptAll(()=>db.from('sales_lines').select('id,import_id,day,place_id,place_text,amount,comp,deducted').in('import_id',subset).gte('day',start).lte('day',end).or('place_id.in.(braai,bisou),place_text.in.("Braai Box",Bisou)').order('id')))}
+ if(!out.isConnected||token!==deptReportToken)return;
+ const linked=new Map(alloc.filter(x=>x.movement_id!=null).map(x=>[String(x.movement_id),x]));
+ const liveRows=[],exportRows=[['Date from','Date to','Section','Record type','Date','Reference','Item','Quantity','Unit','Value ZAR','Status']];
+ const amountSum=xs=>sum(xs,x=>Number(x.amount));
+ const expectedDays=deptRange;
+ let html='<p><b>'+esc(start)+' to '+esc(end)+'</b> · Invoice amounts include tax as supplied; trading result uses verified consistent ex-VAT basis. Missing figures remain pending.</p>';
+ const covered=(rows,key)=>rows.length===expectedDays&&rows.every(r=>deptKnown(r[key]))?sum(rows,r=>Number(r[key])):null;
+ for(let d=0;d<depts.length;d++){
+  const dept=depts[d],id=ids[d],a=alloc.filter(x=>x.dept===dept),f=financeRows.filter(x=>x.dept===dept),inMoves=moves.filter(x=>x.to_place===id&&['Delivery','Transfer'].includes(x.type));
+  const purchases=a.filter(x=>x.kind==='Direct purchase'),transfers=a.filter(x=>x.kind==='Transfer cost'),opex=a.filter(x=>x.kind==='Operating expense');
+  const verifiedSales=covered(f,'sales'),verifiedCost=covered(f,'cost_sold'),gross=verifiedSales!=null&&verifiedCost!=null?verifiedSales-verifiedCost:null;
+  const allCosts=['cost_sold','comp_cost','waste_cost','other_loss','expenses'].map(k=>covered(f,k));
+  const result=verifiedSales!=null&&allCosts.every(deptKnown)?verifiedSales-sum(allCosts):null;
+  const missing=inMoves.filter(m=>!linked.has(String(m.id)));
+  const priced=missing.filter(m=>deptKnown(pmap.get(m.product_id)?.cost)&&Number(pmap.get(m.product_id).cost)>0);
+  const estimated=sum(priced,m=>Number(m.qty)*Number(pmap.get(m.product_id).cost));
+  const rawTill=till.filter(x=>!x.comp&&(x.place_id===id||(!x.place_id&&x.place_text===dept)));
+  const tillTotal=rawTill.length?amountSum(rawTill):null;
+  const imports=posted.filter(p=>rawTill.some(x=>x.import_id===p.id));
+  html+='<section class="box" style="margin:14px 0"><h2>'+esc(dept)+'</h2><div class="cards" style="grid-template-columns:repeat(auto-fit,minmax(150px,1fr))">'+
+   [['Supplier stock spending',purchases.length?cash(amountSum(purchases)):'Pending',purchases.length+' verified invoice lines'],
+    ['Allocated stock transfers',transfers.length?cash(amountSum(transfers)):'Pending',transfers.length+' costed transfer lines; not new purchases'],
+    ['Operating purchases',opex.length?cash(amountSum(opex)):'Pending',opex.length+' verified operating lines'],
+    ['Verified sales ex VAT',deptMoney(verifiedSales),f.filter(x=>deptKnown(x.sales)).length+'/'+expectedDays+' days confirmed'],
+    ['Verified cost of goods sold',deptMoney(verifiedCost),f.filter(x=>deptKnown(x.cost_sold)).length+'/'+expectedDays+' days confirmed'],
+    ['Gross profit',deptMoney(gross),gross!=null&&verifiedSales>0?(100*gross/verifiedSales).toFixed(1)+'% gross margin':'Awaiting confirmed sales and cost'],
+    ['Trading contribution',deptMoney(result),'After comps, waste, other losses and expenses']
+   ].map(([label,value,detail])=>'<div class="card"><small>'+esc(label)+'</small><strong class="big" style="font-size:1.35rem">'+esc(value)+'</strong><p>'+esc(detail)+'</p></div>').join('')+'</div>'+
+   '<p><b>Stock issues awaiting exact cost:</b> '+missing.length+' of '+inMoves.length+' inbound delivery/transfer lines. '+(priced.length?cash(estimated)+' current-price estimate across '+priced.length+' lines (not included in confirmed spending); ':'')+(missing.length-priced.length)+' lack a usable catalog cost.</p>'+
+   '<p><b>Booked till subtotal:</b> '+deptMoney(tillTotal)+' · '+rawTill.length+' allocated non-comp lines. This is a partial bookkeeping subtotal, not verified daily revenue. Import coverage may span multiple trading days.</p>'+
+   (imports.length?table(['Import','#Booked date','Report from','Report to'],imports.map(x=>[esc(x.file_name||'#'+x.id),esc(x.business_day),esc(x.report_from||'Unknown'),esc(x.run_at||'Unknown')])):'<p>No posted till lines allocated to this department in the selected period.</p>')+'</section>';
+  exportRows.push([start,end,dept,'Verified sales ex VAT',end,'Department totals','',null,null,verifiedSales,verifiedSales==null?'Pending':'Confirmed'],[start,end,dept,'Verified COGS',end,'Department totals','',null,null,verifiedCost,verifiedCost==null?'Pending':'Confirmed'],[start,end,dept,'Gross profit',end,'Department totals','',null,null,gross,gross==null?'Pending':'Confirmed']);
+  for(const x of a)exportRows.push([start,end,dept,x.kind,x.day,x.supplier+' '+x.receipt_ref+' / '+x.line_ref,x.item,x.qty,x.unit,x.amount,'Verified invoice allocation']);
+  for(const m of inMoves){const p=pmap.get(m.product_id),a=linked.get(String(m.id)),est=!a&&deptKnown(p?.cost)&&Number(p.cost)>0?Number(m.qty)*Number(p.cost):null;liveRows.push([esc(dept),esc(m.day),esc(m.type)+'<small>#'+esc(m.id)+' · '+esc(places[m.from_place]||'Supplier')+'</small>',esc(p?.name||m.product_id),num(Number(m.qty))+' '+esc(p?.unit||''),a?cash(Number(a.amount)):est==null?'Pending':cash(est)+' (estimate)',a?'Verified receipt cost':'Cost allocation pending']);if(!a)exportRows.push([start,end,dept,m.type,m.day,'Movement '+m.id,p?.name||m.product_id,m.qty,p?.unit,est,est==null?'Pending cost':'Est. catalog cost (not confirmed)'])}
+ }
+ deptReportRows=exportRows;
+ html+=box('Verified allocation register', '<p>Only physically received or issued items with source references belong here. Each invoice line is allocated once. Count corrections, buying requests and historical balance edits are excluded.</p>'+table(['Date','Department','Type','Supplier / receipt / line','Item','#Quantity','#Amount','Movement / expense'],alloc.map(x=>[esc(x.day),esc(x.dept),esc(x.kind),esc(x.supplier)+'<small>'+esc(x.receipt_ref)+' · '+esc(x.line_ref)+'</small>',esc(x.item),num(Number(x.qty))+' '+esc(x.unit),cash(Number(x.amount)),x.movement_id?'Movement #'+esc(x.movement_id):x.expense_id?'Expense #'+esc(x.expense_id):'See source receipt'])))+
+ box('Incoming stock movements and price checks',table(['Department','Date','Movement','Item','#Quantity','#Cost','Status'],liveRows))+
+ box('How to close the day','<p>Enter verified till revenue, recipe or stock-consumption cost, comps, waste and other operating charges in Daily trading result below. Do not deduct purchasing spend a second time. Where till exports cover multiple dates or are shared between locations, reconcile them before entering daily results.</p>');
+ out.innerHTML=html;
+ }catch(e){if(out.isConnected&&token===deptReportToken)out.innerHTML='<div class="notice">Live department report unavailable: '+esc(e.message)+'</div>'}
+}
 
 if(account)load();else draw();
 window.addEventListener('pagehide',()=>{if(Q.size)flush()});
