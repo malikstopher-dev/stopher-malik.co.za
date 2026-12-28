@@ -415,39 +415,39 @@ $("#upd").textContent = D.updated + (section.uid?' · Checking live entries…':
 /* ---------- Overview ---------- */
 function counts(k) {
   const c = {out: 0, low: 0, check: 0, none: 0, ok: 0, blank: 0, nc: 0, nf: 0};
-  for (const it of Object.values(D.items)) for (const [pk, v] of Object.entries(it.p)) if (k === "ALL" || pk === k) c[v.st]++;
+  for (const p of D.places) if(k==="ALL"||p.k===k) for(const r of rowsFor(p)) c[r.v.st]=(c[r.v.st]||0)+1;
   return c;
 }
 function rowsFor(p) {
   const out = [];
-  for (const name of p.items) { const it = D.items[name]; const v = it && it.p[p.k]; if (v) out.push({cat: it.c, name, it, v}); }
+  for (const name of (p.liveItems || p.items)) { const it = D.items[name]; const v = it && it.p[p.k]; if (v) out.push({cat: v.liveCategory||it.c, name, it, v}); }
   return out;
 }
 function stockTable(rows, grouped) {
-  const hasCl = rows.some(r => r.v.cl !== undefined);
+  const live = LV.current; const hasCl = !live && rows.some(r => r.v.cl !== undefined);
   const pk = rows.length ? Object.keys(rows[0].it.p).find(k => rows[0].it.p[k] === rows[0].v) : null;
   const cday = pk && D.closed && D.closed[pk] ? new Date(D.closed[pk] + "T12:00:00").toLocaleDateString("en-GB", {day: "numeric", month: "short"}) : "";
-  const hd = [["Item"], ["Counted 7 Dec", "num"], ["Left now", "num"]];
+  const hd = [["Item"], [live?"Latest physical count (dated)":"Historical count 7 Dec", "num"], [live?"Live ledger balance":"Saved balance", "num"]];
   if (hasCl) hd.push(["Closing " + cday, "num"], ["Closing vs book", "num"]);
-  hd.push(["Days left", "num hide-sm"], ["Status"]);
+  if(!live) hd.push(["Days left", "num hide-sm"]); hd.push(["Status"]);
   const t = el("table"); head(t, hd);
   const tb = t.createTBody(); let cat = null;
   for (const r of rows) {
     if (grouped && r.cat !== cat) { cat = r.cat; const tr = tb.insertRow(); tr.className = "cat"; const td = tr.insertCell(); td.colSpan = hd.length; td.textContent = cat; }
     const tr = tb.insertRow(); tr.className = "r " + r.v.st; tr.tabIndex = 0;
-    const a = tr.insertCell(); a.append(el("div", "nm", r.name)); if (r.it.s) a.append(el("div", "sz", r.it.s));
+    const a = tr.insertCell(); a.append(el("div", "nm", r.v.liveName || r.name)); if(live&&r.v.liveId) a.append(el("div","sz",r.v.liveId)); if (r.it.s) a.append(el("div", "sz", r.it.s));
     if (r.v.w) a.append(el("div", "sz", r.v.w));
-    cell(tr, r.v.c || "", "num");
-    cell(tr, ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q, "num left " + r.v.st);
+    cell(tr, live ? (r.v.liveCount || "Not counted") : (r.v.c || ""), "num");
+    cell(tr, live ? r.v.q : (["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q), "num left " + r.v.st);
     if (hasCl) { cell(tr, r.v.cl !== undefined ? r.v.cl : "", "num"); const dd = r.v.cd; cell(tr, dd === undefined || Math.abs(dd) < 0.005 ? "" : (dd > 0 ? "+" : "") + (Math.round(dd * 100) / 100), "num"); }
-    cell(tr, r.v.st === "low" || r.v.st === "ok" ? daysTxt(r.v.d) : "", "num hide-sm");
+    if(!live) cell(tr, r.v.st === "low" || r.v.st === "ok" ? daysTxt(r.v.d) : "", "num hide-sm");
     cell(tr, pill(r.v.st));
     tr.onclick = () => showItem(r.name); tr.onkeydown = (e) => { if (e.key === "Enter") showItem(r.name); };
   }
   return wrapT(t);
 }
 function vOverview(box) {
-  const tiles = el("div", "tiles"); box.append(tiles);
+  if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Live database balances as at "+LV.asof+" SAST. Latest physical count dates are shown separately; movements can change the balance. Product variants are distinct.")); const tiles = el("div", "tiles"); box.append(tiles);
   [{k: "ALL", name: "All places"}].concat(PLACES.map(k => ({k, name: k}))).forEach(p => {
     const c = counts(p.k);
     const b = el("button", p.k === "ALL" ? "tile all" : "tile"); b.setAttribute("aria-pressed", String(S.place === p.k));
@@ -501,7 +501,7 @@ function vSheets(box) {
   const lab = el("label", "check-l"); const cb = el("input"); cb.type = "checkbox"; cb.id = "hideNil"; cb.checked = S.hideNil;
   cb.onchange = () => { S.hideNil = cb.checked; render(); }; lab.append(cb, document.createTextNode("Hide items with no stock since the count")); o.append(lab);
   (all ? D.places : [p]).forEach(pl => box.append(placeSheet(pl)));
-  box.append(el("div", "shnote", "Opening = the " + D.since + " stock take. Closing = Opening + Received − Sold − Other out. Cost and selling prices are per unit (per tot for spirits, per glass for wine, per stick for loose cigarettes). Value = closing × cost."));
+  box.append(el("div", "shnote", LV.current?"Live ledger period from "+LV.start+". Opening + In (deliveries, transfers and positive corrections) − Sold − Other out = booked balance. Latest physical count is separate. Costs and prices per ledger unit.":"Historical saved sheet from "+D.since+"; not confirmed current."));
 }
 /* Table wider than the screen: scroll inside its own box (header + item names stay put); otherwise the header sticks to the window. */
 function fitSheet(w) { const t = w.firstChild; w.classList.remove("scroll"); t.style.width = "auto"; const need = t.offsetWidth; t.style.width = ""; if (need > w.clientWidth) w.classList.add("scroll"); }
@@ -515,21 +515,21 @@ function placeSheet(p) {
   const noPrice = rows.filter(r => r.v.st !== "none" && r.v.st !== "out" && !r.it.co).length;
   const ti = el("div", "ptitle"); sec.append(ti);
   const h = el("div"); h.append(el("span", "pk", "Stock sheet")); h.append(el("h2", null, p.name)); ti.append(h);
-  const pp = el("div", "pp"); pp.append(document.createTextNode("From the count on ")); pp.append(el("b", null, D.since)); pp.append(document.createTextNode(" to ")); pp.append(el("b", null, D.updated)); ti.append(pp);
+  const pp = el("div", "pp"); pp.textContent=LV.current?"Current ledger period from "+LV.start+" · checked "+LV.asof+" SAST":"Historical snapshot: "+D.since+" to "+D.updated;ti.append(pp);
   const st = el("div", "stats"); sec.append(st);
   const stat = (t, v, cls) => { const d = el("div", cls || ""); d.append(el("small", null, t), el("b", null, v)); st.append(d); };
   stat("Items", String(rows.length)); stat("Stock value at cost", R(total)); stat("Out of stock", String(c.out), c.out ? "o" : "");
   stat("Running low", String(c.low), c.low ? "l" : ""); if (c.check) stat("Check", String(c.check)); stat("No cost price", String(noPrice));
-  const cday = (D.since || "").replace(/ \d{4}$/, "");
+  const cday = LV.current?"":(D.since || "").replace(/ \d{4}$/, "");
   /* Later counts are booked as "Count correction" lines (14 Dec count = corrections dated 13 Dec), so Closing already holds them. */
   const cc = D.moves.filter(m => m.w === "Count correction" && (m.f === p.k || m.to === p.k)).map(m => m.day).sort();
   const lastC = cc.length ? cc[cc.length - 1] : "";
   const ln = el("div", "cnote");
-  ln.append(el("b", null, "Opening"), document.createTextNode(" and "), el("b", null, "Stock take " + cday), document.createTextNode(" are from the " + cday + " stock take. "), el("b", null, "Closing"), document.createTextNode(" is the stock now"));
-  if (lastC) { const nx = new Date(lastC + "T12:00:00"); nx.setDate(nx.getDate() + 1); ln.append(document.createTextNode(" and already includes the " + nx.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + " count")); }
+  if(LV.current){ln.textContent="Live ledger balance from the database. In and Other out include count corrections; last physical count is dated separately.";}else ln.append(el("b", null, "Opening"), document.createTextNode(" and "), el("b", null, "Stock take " + cday), document.createTextNode(" are from the " + cday + " stock take. "), el("b", null, "Closing"), document.createTextNode(" is the saved balance"));
+  if (!LV.current && lastC) { const nx = new Date(lastC + "T12:00:00"); nx.setDate(nx.getDate() + 1); ln.append(document.createTextNode(" and already includes the " + nx.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + " count")); }
   ln.append(document.createTextNode(".")); sec.append(ln);
-  const cols = [["Item"], ["Unit", "hide-sm"], ["Opening", "num"], ["Received", "num"], ["Sold", "num hide-sm"], ["Other out", "num"], ["Closing", "num cl"],
-    ["Cost", "num hide-sm"], ["Selling", "num hide-sm"], ["Value", "num"], ["Status", "hide-sm"], ["Stock take " + cday, "num hide-sm"]];
+  const cols = [["Item"], ["Unit", "hide-sm"], ["Opening", "num"], [LV.current?"In (all)":"Received", "num"], ["Sold", "num hide-sm"], ["Other out", "num"], [LV.current?"Live balance":"Closing", "num cl"],
+    ["Cost", "num hide-sm"], ["Selling", "num hide-sm"], ["Value", "num"], ["Status", "hide-sm"], [LV.current?"Latest dated count":"Stock take " + cday, "num hide-sm"]];
   const t = el("table", "st"); head(t, cols);
   const tb = t.createTBody(); let cat = null, sub = 0, n = 0;
   const totRow = (label, val, cls) => { const tr = tb.insertRow(); tr.className = cls; const x = tr.insertCell(); x.colSpan = 9; x.textContent = label; const y = tr.insertCell(); y.className = "num"; y.textContent = R(val); const z = tr.insertCell(); z.colSpan = 2; z.className = "hide-sm"; };
@@ -538,11 +538,11 @@ function placeSheet(p) {
     sub += r.v.v || 0; n++;
     const tr = tb.insertRow(); tr.className = "r " + r.v.st + (n % 2 ? " alt0" : " alt"); tr.tabIndex = 0;
     const a = tr.insertCell(); a.className = "it"; a.title = r.name + (r.it.s ? " " + r.it.s : "");
-    const ax = el("div", "itx"); a.append(ax); ax.append(el("span", "nm", r.name)); if (r.it.s) ax.append(el("span", "sz", r.it.s));
+    const ax = el("div", "itx"); a.append(ax); ax.append(el("span", "nm", r.v.liveName || r.name)); if(r.v.liveId) ax.append(el("span","sz",r.v.liveId)); if (r.it.s) ax.append(el("span", "sz", r.it.s));
     cell(tr, r.it.u, "hide-sm"); cell(tr, r.v.o || "0", "num"); cell(tr, r.v.i || "0", "num");
-    cell(tr, r.v.so || "0", "num hide-sm"); cell(tr, r.v.ot || "0", "num"); cell(tr, ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q, "num cl " + r.v.st);
+    cell(tr, r.v.so || "0", "num hide-sm"); cell(tr, r.v.ot || "0", "num"); cell(tr, LV.current?r.v.q:(["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q), "num cl " + r.v.st);
     cell(tr, r.it.co ? R(r.it.co) : "—", "num hide-sm" + (r.it.co ? "" : " dash")); cell(tr, r.it.se ? R(r.it.se) : "—", "num hide-sm" + (r.it.se ? "" : " dash"));
-    cell(tr, r.v.v ? R(r.v.v) : "", "num"); cell(tr, r.v.st === "ok" || r.v.st === "none" ? "" : shortPill(r.v.st), "hide-sm"); cell(tr, r.v.c || "", "num hide-sm");
+    cell(tr, r.v.v ? R(r.v.v) : "", "num"); cell(tr, r.v.st === "ok" || r.v.st === "none" ? "" : shortPill(r.v.st), "hide-sm"); cell(tr, LV.current?(r.v.liveCount||"Not counted"):(r.v.c||""), "num hide-sm");
     tr.onclick = () => showItem(r.name); tr.onkeydown = (e) => { if (e.key === "Enter") showItem(r.name); };
     const next = rows[i + 1]; if (!next || next.cat !== cat) totRow("Total " + cat, sub, "tot");
   });
@@ -1760,17 +1760,17 @@ function xlPlace(p, all) {
   const out = []; let tot = 0;
   for (const r of rows) {
     const n = r.v.n || []; tot += r.v.v || 0;
-    out.push([r.cat, r.name, r.it.s, r.it.u, n[0], n[1], n[2], n[3], n[4], ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q,
+    out.push([r.cat, r.v.liveName || r.name, r.it.s, r.it.u, n[0], n[1], n[2], n[3], n[4], ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q,
       r.it.co || null, r.it.se || null, r.v.v || null, stCell(r.v.st), (r.v.st === "low" || r.v.st === "ok") && r.v.d != null ? r.v.d : null]);
   }
   out.push([]); out.push([{v: "PLACE TOTAL (stock value at cost)", s: "b"}, "", "", "", "", "", "", "", "", "", "", "", {v: Math.round(tot * 100) / 100, s: "br"}]);
-  return {name: p.k, title: "Stock sheet · " + p.name, sub: "The Boma Cafe Sandton · Period from " + D.since + " · Updated " + D.updated, noFilter: false,
+  return {name: p.k, title: "Stock sheet · " + p.name, sub: LV.current?"The Boma Cafe Sandton · Live period from "+LV.start+" · Checked "+LV.asof+" SAST":"The Boma Cafe Sandton · Historical snapshot from " + D.since + " · Updated " + D.updated, noFilter: false,
     cols: [{h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size", w: 9}, {h: "Unit", w: 8}, {h: "Opening", t: "n"}, {h: "Received", t: "n"}, {h: "Sold (till)", t: "n"}, {h: "Other out", t: "n"}, {h: "Closing", t: "n"},
       {h: "Closing (bottles / packs)", w: 22}, {h: "Cost per unit", t: "r", w: 13}, {h: "Selling per unit", t: "r", w: 14}, {h: "Value at cost", t: "r", w: 14}, {h: "Status", w: 14}, {h: "Days left", t: "n"}],
     rows: out};
 }
 function xlSummary() {
-  const rows = D.places.map(p => { const c = counts(p.k); const v = rowsFor(p).reduce((a, r) => a + (r.v.v || 0), 0); return [p.name, p.items.length, c.ok, c.low, c.out, c.check, Math.round(v * 100) / 100]; });
+  const rows = D.places.map(p => { const c = counts(p.k); const v = rowsFor(p).reduce((a, r) => a + (r.v.v || 0), 0); return [p.name, rowsFor(p).length, c.ok, c.low, c.out, c.check, Math.round(v * 100) / 100]; });
   const t = rows.reduce((a, r) => a + r[6], 0);
   rows.push([]); rows.push([{v: "ALL PLACES", s: "b"}, "", "", "", "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
   return {name: "Summary", title: "Stock summary", sub: "The Boma Cafe Sandton · Period from " + D.since + " · Updated " + D.updated, noFilter: true,
@@ -1978,7 +1978,7 @@ function route() {
    Lines typed into the database (ChatGPT, Stock database page) that the workbook does not have yet are added to the
    balances, movements, waste, till sales and expenses. Lines already copied into the workbook ("[DB#id]") are skipped,
    so nothing is counted twice. If the database cannot be reached, the page keeps the figures above (last upload). */
-const LV = {n: 0, ok: false};
+const LV = {n: 0, ok: false, current:false, asof:"", start:""};
 const LPLACE = {storeroom: "Storeroom", main: "Main Bar", bus: "Bus Bar", bisou: "Bisou", kitchen: "Kitchen", back: "Back Stock", braai: "Braai Box"};
 const LWORD = {shot: ["btl", "tots"], glass: ["btl", "glasses"], stick: ["pkt", "sticks"]};
 function lNum(x) { return Math.abs(x - Math.round(x)) < 1e-9 ? String(Math.round(x)) : x.toFixed(3).replace(/0+$/, "").replace(/\.$/, ""); }
@@ -2130,62 +2130,70 @@ async function liveLink() {
   }
 }
 
-// Read Back Stock from the ledger after applying the snapshot's normal live updates.
-async function syncBackStock() {
-  const note = text => { $("#upd").textContent += " · " + text; };
-  const pk = LPLACE.back;
-  if (!SB || !D.live || !D.places.some(p => p.k === pk)) return;
-  try {
-    const {data: auth} = await SB.auth.getSession();
-    if (!auth?.session) { note("sign in with a stock account for live Back Stock"); return; }
-    const [live, history, periods] = await Promise.all([
-      SB.from("stock_now").select("product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance").eq("place_id", "back"),
-      SB.from("openings").select("period_id,product_id,qty").eq("place_id", "back"),
+// All current balances are authoritative from stock_now; historical snapshot remains intact for movement history.
+async function syncCurrentStock() {
+  const note=text=>{$("#upd").textContent=text;};
+  if(!SB||!D.live)return;
+  try{
+    const {data:auth}=await SB.auth.getSession();
+    if(!auth?.session){note(D.updated+" · Historical snapshot only; sign in for live stock");return}
+    const [live,countsData,period,history,periods]=await Promise.all([
+      lAll(()=>SB.from("stock_now").select("place_id,product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance,on_sheet").order("place_id").order("product_id")),
+      lAll(()=>SB.from("counts").select("id,day,place_id,product_id,qty").order("day").order("id")),
+      SB.from("current_period").select("starts"),
+      SB.from("openings").select("period_id,product_id,qty").eq("place_id","back"),
       SB.from("periods").select("id,starts")
     ]);
-    if (live.error || !live.data?.length) throw live.error || new Error("Back Stock not available");
-    const fields = ["opening", "qty_in", "sold", "qty_out", "balance"];
-    if (!live.data.every(r => r.product_id && r.name && fields.every(k => r[k] != null && Number.isFinite(Number(r[k]))))) {
-      throw new Error("Incomplete Back Stock balances");
+    const fields=["opening","qty_in","sold","qty_out","balance"];
+    const locations=new Set(live.map(r=>r.place_id));
+    if(period.error||!period.data?.length||Object.keys(LPLACE).some(k=>!locations.has(k))||!live.every(r=>r.product_id&&r.name&&fields.every(k=>r[k]!=null&&Number.isFinite(Number(r[k])))))throw Error("Incomplete current stock");
+    const countByKey=new Map();for(const c of countsData) countByKey.set(c.place_id+"|"+c.product_id,c);
+    const nameMap=new Map(),used=new Map(),meta={};
+    for(const r of live){
+      if(nameMap.has(r.product_id))continue;
+      let key=D.live.pid[r.product_id]||r.name;
+      if(used.has(key)&&used.get(key)!==r.product_id)key=r.name;
+      if(used.has(key)&&used.get(key)!==r.product_id)key=r.name+" ["+r.product_id+"]";
+      used.set(key,r.product_id);nameMap.set(r.product_id,key);meta[r.product_id]=r;
     }
-    const names = new Map();
-    for (const r of live.data) {
-      const name = lItem(r.product_id, {[r.product_id]: r});
-      if (!name) continue;
-      names.set(r.product_id, name);
-      const it = D.items[name];
-      const v = lEntry(name, pk);
-      v.n = fields.map(k => Number(r[k]));
-      v.o = lQty(it, v.n[0]);
-      if (r.low_level != null && Number.isFinite(Number(r.low_level))) v.mn = Number(r.low_level);
-      lBump(name, pk, 1, 0);
+    // Preserve snapshot aliases for history, but resolve each live product to one stable distinct row.
+    for(const [pid,key] of nameMap){
+      const r=meta[pid],existing=D.items[key];
+      if(!existing){D.items[key]={n:key,c:r.category||"OTHER",s:"",p:{},u:r.unit||"each",co:r.cost,se:r.sell,ku:r.unit||"each",kp:null,pc:r.cost||null,bu:"unit",bf:1};}
+      const it=D.items[key];
+      it.ku=r.unit||"each";it.u=r.unit||"each";it.kp=["shot","glass","stick"].includes(r.unit)?Number(r.units_per_pack)||(r.unit==="shot"?30:r.unit==="glass"?3:20):null;
+      it.co=r.cost==null?null:Number(r.cost);it.se=r.sell==null?null:Number(r.sell);it.pc=r.cost==null?null:Number(r.cost);
     }
-    // Correct only known Back Stock openings; retain the snapshot's other locations and history.
-    if (!history.error && !periods.error && D.ext?.periods) {
-      const perById = new Map((periods.data || []).map(p => [p.id, p.starts]));
-      const perByDate = new Map(D.ext.periods.map(p => [p.day, p]));
-      for (const r of history.data || []) {
-        const date = perById.get(r.period_id);
-        const per = perByDate.get(date);
-        const name = names.get(r.product_id);
-        if (!per || date < "2026-12-07" || !name || r.qty == null || !Number.isFinite(Number(r.qty))) continue;
-        const back = per.op[pk] || (per.op[pk] = {});
-        back[name] = Number(r.qty);
-      }
+    for(const p of D.places)p.liveItems=[];
+    const byLocation=new Map(live.map(r=>[r.place_id+"|"+r.product_id,r]));
+    for(const r of live){
+      const pk=LPLACE[r.place_id];const pl=D.places.find(p=>p.k===pk);if(!pl)continue;
+      const name=nameMap.get(r.product_id),it=D.items[name],v=lEntry(name,pk);
+      v.n=fields.map(k=>Number(r[k]));const [op,inc,sold,out,balance]=v.n;
+      v.liveId=r.product_id;v.liveName=r.name;v.liveCategory=r.category||it.c;v.liveCount="";
+      const c=countByKey.get(r.place_id+"|"+r.product_id);
+      if(c&&c.qty!=null&&Number.isFinite(Number(c.qty)))v.liveCount=lQty(it,Number(c.qty))+" · "+dayName(c.day,false);
+      v.o=lQty(it,op);v.i=lQty(it,inc);v.so=lQty(it,sold);v.ot=lQty(it,out);v.x=lQty(it,sold+out);v.q=lQty(it,balance);
+      v.v=balance>0&&it.pc!=null?Math.round(balance*it.pc*100)/100:null;v.d=null;v.pu=0;
+      const level=r.low_level!=null?Number(r.low_level):(r.unit==="shot"?(r.place_id==="storeroom"||r.place_id==="back"?(it.kp||30):10):r.unit==="glass"?(r.place_id==="storeroom"||r.place_id==="back"?3:2):r.unit==="stick"?20:r.unit==="each"?(r.place_id==="storeroom"||r.place_id==="back"?6:4):1);
+      v.mn=Number.isFinite(level)?level:1;v.st=balance<0?"check":balance===0?(r.on_sheet?"out":"none"):balance<v.mn?"low":"ok";
+      // Legacy aliases remain distinct records; do not display a duplicate zero as a verified shortage of the positive variant.
+      const aliases={"GIN-10":"TEQ-10","WIN-39":"WIN-24"},other=aliases[r.product_id]&&byLocation.get(r.place_id+"|"+aliases[r.product_id]);
+      delete v.w;if(balance===0&&other&&Number(other.balance)>0){v.st="check";v.w="Check legacy variant: "+other.name+" has a positive balance. Do not merge or reorder without checking.";}
+      delete v.cl;delete v.cd;pl.liveItems.push(name);
     }
-    const y = window.scrollY;
-    render();
-    note("Back Stock from live database");
-    window.scrollTo(0, y);
-  } catch (e) {
-    note("live Back Stock unavailable; showing saved figures");
-  }
+    for(const p of D.places)p.liveItems.sort((a,b)=>(D.items[a].p[p.k].liveCategory||"").localeCompare(D.items[b].p[p.k].liveCategory||"")||(D.items[a].p[p.k].liveName||a).localeCompare(D.items[b].p[p.k].liveName||b));
+    // Maintain Back Stock's corrected historical openings separately.
+    if(!history.error&&!periods.error&&D.ext?.periods){const perById=new Map((periods.data||[]).map(p=>[p.id,p.starts])),perByDate=new Map(D.ext.periods.map(p=>[p.day,p]));for(const r of history.data||[]){const date=perById.get(r.period_id),per=perByDate.get(date),name=nameMap.get(r.product_id);if(!per||date<"2026-12-07"||!name||r.qty==null||!Number.isFinite(Number(r.qty)))continue;const back=per.op[LPLACE.back]||(per.op[LPLACE.back]={});back[name]=Number(r.qty);}}
+    LV.current=true;LV.start=String(period.data[0].starts).slice(0,10);LV.asof=new Date().toLocaleString("en-ZA",{timeZone:"Africa/Johannesburg",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+    const y=window.scrollY;render();note("The Boma Cafe Sandton · Live stock database · "+LV.asof+" SAST · "+live.length+" ledger rows");window.scrollTo(0,y);
+  }catch(e){LV.current=false;note(D.updated+" · Current balances unavailable; historical snapshot only");}
 }
 
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 route();
 loadLiveBookings();
-liveLink().then(syncBackStock);
+liveLink().then(syncCurrentStock);
 
 }
 window.CAN_PRINT = true;
