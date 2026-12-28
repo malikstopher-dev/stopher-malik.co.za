@@ -234,7 +234,7 @@ function backup(){download('Boma_drafts_'+day+'.json',JSON.stringify(S,null,2),'
 
 
 const D=snapshot,$=elById;
-const pages=['Overview','Production planner','Bar counts','Departments','19 Dec count','Receipt review','Live balances'];
+const pages=['Overview','Production planner','Bar counts','Departments','Current count','Receipt review archive','Live balances'];
 let page=location.hash==='#departments'?3:location.hash==='#balances'?6:location.hash==='#count'?4:0,day=new Date().toLocaleDateString('sv-SE',{timeZone:'Africa/Johannesburg'}),loc='bus',filter='All',search='',cat='',focusOnly=false,S={bars:{},plans:[],fin:{},answers:{}};
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),num=n=>n==null?'—':Number(n.toFixed(4)).toLocaleString('en-ZA',{maximumFractionDigits:4}),cash=n=>n==null?'—':'R'+n.toLocaleString('en-ZA',{minimumFractionDigits:2,maximumFractionDigits:2}).replace(/,/g,'.'),sum=(xs,f=x=>x)=>xs.reduce((a,x)=>a+f(x),0),u=x=>[...new Set(x)],label=s=>`<span class="tag ${s=='Below'||s=='Confirm'?'red':s=='Above'||s=='Check'?'amber':s=='Booked'?'grey':''}">${esc(s)}</span>`;
@@ -255,24 +255,61 @@ function applyRole(){
  document.querySelectorAll('[oninput^="entry("],[oninput^="finEdit("],[oninput^="setAnswer("]').forEach(n=>{n.disabled=true;n.placeholder='—'});
  const f=$('batch');if(f)f.onsubmit=e=>e.preventDefault();
 }
-function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3){compute();departmentLive();deliveryLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
+function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4){countTable();currentCountLive();}if(page==3){compute();departmentLive();deliveryLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
 const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
-async function liveSummary(){
- const b=$('liveSummary');if(!b||!db)return;
- try{
- const q=await db.from('movements').select('day,created_at').eq('void',false).order('created_at',{ascending:false}).limit(1);
- if(q.error||!q.data?.length)throw Error();
- const t=new Date(q.data[0].created_at).toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'});
- b.textContent='Latest stock entry recorded '+t+' SAST';
- }catch{b.textContent='Could not confirm the latest stock entry. Check Live stock.'}
-}
-function home(){let colors=['#111111','#e2581b','#b9b1a9'];return '<div class="box row" style="margin-bottom:18px"><div><h2>Stock today</h2><p id="liveSummary">'+(db?'Checking the stock database…':'Saved reports only. Sign in with a stock account for live data.')+'</p></div><div class="tabs"><a class="primary" href="/stock/">Live stock</a><a href="/stock/db/">Stock database</a></div></div>'+heading(0,'The Boma Cafe Sandton · Saved review of 18–19 December 2026','<button class="primary" onclick="go(6)">Live balances →</button>')+`<div class="cards">${card('Recorded deliveries',cash(totalBuy),'18–19 Dec · '+D.buy.length+' delivery lines',3)}${card('Pending review',cash(pending),'Excludes the matching invoice',5)}${card('Count differences',counts[1]+counts[2]+' / 97','19 Dec · Main Storeroom',4)}</div>
-<div class="split">${box('Storeroom reconciliation',`<p>19 December physical count against updated book quantities</p><div class="track" style="height:18px;margin:23px 0 10px">${counts.map((v,i)=>`<i style="width:${100*v/97}%;background:${colors[i]}"></i>`).join('')}</div>${counts.map((v,i)=>`<div class="row item"><span><b style="color:${colors[i]}">●</b> &nbsp;${['Matched','Below book','Above book'][i]}</span><b>${v}</b></div>`).join('')}<p>12 additional lines need a product or unit check.</p>`,'<button class="plain" onclick="go(4)">Review →</button>')}
-${box('Deliveries by destination',`<p>18–19 December · Invoice values before credits</p>${[['storeroom','Main Storeroom'],['kitchen','Kitchen'],['main','Main Bar']].map(([k,n])=>{let a=sum(D.buy.filter(r=>r[2]==k),r=>r[5]);return `<div class="row" style="margin-top:19px"><span>${n}</span><b>${cash(a)}</b></div><div class="track"><i style="width:${a/totalBuy*100}%;background:#111111"></i></div>`}).join('')}<p>Separate expenses &nbsp; <b>${cash(sum(D.exp,x=>x.total))}</b></p>`,'<button class="plain" onclick="go(3)">Details →</button>')}</div>
-<div class="split">${box('Bar count sheets',Object.keys(barNames).map(k=>`<div class="row item"><div><b>${barNames[k]}</b><p>${itemsFor(k).length} items</p></div><button onclick="loc='${k}';go(2)">Open sheet</button></div>`).join(''))}
-${box('Kitchen production',`<p>Plan portions from 46 kitchen recipes. Check ingredients, record output and track waste.</p><div class="item row"><span>${S.plans.length} saved batches</span><button class="primary" onclick="go(1)">Plan a batch</button></div>`)}</div>
-<div class="notice">The 17 Dec sales import starts on 17 February. Daily profit and confirmed losses remain open until the correct till periods and costs are matched.</div>`}
-
+let summaryToken=0,latestCountResult=null;
+ function countAdjustments(rows,place,ids){
+  const by=new Map();
+  for(const m of rows){
+   if(!String(m.type).startsWith('Correction')||!ids.has(m.product_id))continue;
+   const k=String(m.batch_key||''),note=String(m.notes||'');
+   if(!/COUNT|STORE-AM|BAR-OPEN|opening|physical/i.test(k+' '+note))continue;
+   const sign=m.to_place===place?1:m.from_place===place?-1:0;
+   if(sign)by.set(m.product_id,(by.get(m.product_id)||0)+sign*Number(m.qty));
+  }
+  return by;
+ }
+ async function latestStoreroomCount(end){
+  const head=await db.from('counts').select('day').eq('place_id','storeroom').lte('day',end).order('day',{ascending:false}).limit(1);
+  if(head.error)throw Error(head.error.message);
+  if(!head.data?.length)return null;
+  const date=head.data[0].day;
+  const [entries,moves,balances]=await Promise.all([
+   deptAll(()=>db.from('counts').select('id,day,product_id,qty,created_at').eq('place_id','storeroom').eq('day',date).order('id')),
+   deptAll(()=>db.from('movements').select('id,type,product_id,from_place,to_place,qty,notes,batch_key').eq('day',date).eq('void',false).or('to_place.eq.storeroom,from_place.eq.storeroom').order('id')),
+   deptAll(()=>db.from('stock_now').select('product_id,name,unit,balance').eq('place_id','storeroom').order('product_id'))
+  ]);
+  const unique=new Map();for(const c of entries)unique.set(c.product_id,c);
+  const adj=countAdjustments(moves,'storeroom',new Set(unique.keys())),live=new Map(balances.map(b=>[b.product_id,b]));
+  const rows=[...unique.values()].map(c=>({c,b:live.get(c.product_id),delta:adj.get(c.product_id)||0}));
+  const below=rows.filter(x=>x.delta<0).length,above=rows.filter(x=>x.delta>0).length;
+  return {date,rows,below,above,unchanged:rows.length-below-above};
+ }
+ async function liveSummary(){
+  const b=$('liveSummary'),out=$('overviewLive'),token=++summaryToken;if(!b||!out||!account)return;
+  const end=day,start='2026-12-18';
+  try{
+   const [last,deliveries,expenses,recon]=await Promise.all([
+    db.from('movements').select('day,created_at').eq('void',false).order('created_at',{ascending:false}).limit(1),
+    deptAll(()=>db.from('movements').select('id,day,product_id,to_place,qty,notes,batch_key').eq('type','Delivery').eq('void',false).gte('day',start).lte('day',end).order('day').order('id')),
+    deptAll(()=>db.from('expenses').select('id,day,amount').gte('day',start).lte('day',end).order('day').order('id')),
+    latestStoreroomCount(end)
+   ]);
+   if(token!==summaryToken||!out.isConnected)return;
+   if(last.error)throw Error(last.error.message);
+   const t=last.data?.[0]?.created_at;
+   b.textContent=t?'Latest stock entry recorded '+new Date(t).toLocaleString('en-ZA',{timeZone:'Africa/Johannesburg',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})+' SAST':'No stock entries found.';
+   const valued=deliveries.map(m=>({m,v:deliveryValue(m)})),known=valued.filter(x=>x.v!=null),amount=sum(known,x=>x.v),unknown=valued.length-known.length,today=valued.filter(x=>x.m.day===end),todayKnown=today.filter(x=>x.v!=null),groups={};
+   for(const x of known){const key=x.m.to_place||'Unknown';groups[key]=(groups[key]||0)+x.v}
+   out.innerHTML='<div class="cards">'+card('Recorded delivery lines',cash(amount),start+' to '+end+' · '+deliveries.length+' lines; before credits',3)+card('Exact costs pending',String(unknown),'Posted receipts without documented exact line value',3)+card('Count adjustments',recon?String(recon.below+recon.above)+' / '+recon.rows.length:'—',recon?recon.date+' · Main Storeroom · not confirmed losses':'No count found',4)+'</div><div class="split">'+
+    box('Storeroom reconciliation',recon?'<p>Latest physical count: '+esc(recon.date)+' · '+recon.rows.length+' distinct items. These are recorded count corrections, not confirmed stock losses.</p>'+[['No recorded count adjustment',recon.unchanged],['Below prior book',recon.below],['Above prior book',recon.above]].map(([label,n])=>'<div class="row item"><span>'+label+'</span><b>'+n+'</b></div>').join('')+'<p>Uncounted items are retained. Use the detailed count and verified sales before assessing any unresolved variance.</p>':'<p>No verified physical count found for this date range.</p>','<button class="plain" onclick="go(4)">Review →</button>')+
+    box('Deliveries by destination','<p>'+esc(start)+' to '+esc(end)+' · Documented line amounts before separate credits. Selected day: '+today.length+' lines, '+cash(sum(todayKnown,x=>x.v))+(today.length!==todayKnown.length?' (some values pending)':'')+'.</p>'+Object.entries(groups).sort((a,b)=>b[1]-a[1]).map(([k,a])=>'<div class="row" style="margin-top:19px"><span>'+esc(places[k]||k)+'</span><b>'+cash(a)+'</b></div><div class="track"><i style="width:'+(amount?a/amount*100:0)+'%;background:#111111"></i></div>').join('')+'<p>Separate recorded expenses &nbsp; <b>'+cash(sum(expenses,x=>Number(x.amount||0)))+'</b></p>','<button class="plain" onclick="go(3)">Details →</button>')+'</div>';
+  }catch(e){if(token===summaryToken&&out.isConnected){b.textContent='Live database could not be checked.';out.textContent='Latest live summary unavailable: '+(e.message||'check connection')+'. No historical figures are shown as current.'}}
+ }
+ function home(){return '<div class="box row" style="margin-bottom:18px"><div><h2>Stock today</h2><p id="liveSummary">'+(account?'Checking the stock database…':'Sign in with a stock account for live data.')+'</p></div><div class="tabs"><a class="primary" href="/stock/">Live stock</a><a href="/stock/db/">Stock database</a></div></div>'+heading(0,'The Boma Cafe Sandton · Live stock summary through selected date',datefield()+' <button class="primary" onclick="go(6)">Live balances →</button>')+'<div id="overviewLive" aria-live="polite">'+(account?'Loading verified deliveries and counts…':'Sign in to see current deliveries, count adjustments and pending exact costs.')+'</div>'+
+ '<div class="split">'+box('Bar count sheets',Object.keys(barNames).map(k=>'<div class="row item"><div><b>'+barNames[k]+'</b><p>'+itemsFor(k).length+' items</p></div><button onclick="loc=\''+k+'\';go(2)">Open sheet</button></div>').join(''))+
+ box('Kitchen production','<p>Plan portions from 46 kitchen recipes. Check ingredients, record output and track waste.</p><div class="item row"><span>'+S.plans.length+' saved batches</span><button class="primary" onclick="go(1)">Plan a batch</button></div>')+'</div>'+
+ '<div class="notice">Count corrections do not establish losses. Daily profit and final reconciliation require verified sales, movements and costs. Historical 18–19 December receipt and count reviews are retained separately.</div>'}
 const dishes=u(D.kit.map(r=>r.d)),options=(ls,sel)=>ls.map(t=>`<option ${t==sel?'selected':''}>${esc(t)}</option>`).join('');
 let chosen=dishes[0],portions=1,mode='Daily',edit='';
 function plan(){let rows=S.plans.filter(x=>x.day==day);return heading(1,'Plan portions, review the recipe and record each batch on its production date. Till sales take the ingredients off Kitchen when a dish sells. Wasted portions go into stock from here.',datefield())+
@@ -351,15 +388,23 @@ function results(i){let a=S.fin[day+'/'+i]||[];let v=finCols.every((_,j)=>Number
 function compute(){let done=0,total=0;deps.forEach((n,i)=>{let [v,m]=results(i);$('res'+i).textContent=v==null?'Pending':cash(v);$('margin'+i).textContent=m;if(v!=null){done++;total+=v}});$('finstatus').textContent=done==4?'Combined result from entered figures · '+cash(total):done+' of 4 complete. Combined result pending.'}
 function exportFin(){csv('Department_'+day,[['Day','Department',...finCols,'Result','Margin'],...deps.map((n,i)=>[day,n,...finCols.map((_,j)=>S.fin[day+'/'+i]?.[j]),...results(i)])])}
 const recHeads=['Code','Product','Group','Unit','Count','Original book','Updated book','Difference','Note'];
-function count(){filter="All";search="";return heading(4,'Main Storeroom · Physical count minus updated book quantity, in the same unit.',`<button onclick="csv('Count_19_Dec',[recHeads,...D.rec])">Export 97 lines</button>`)+
+function count(){filter="All";search="";return heading(4,'Latest recorded Main Storeroom physical count and live balance.',datefield())+box('Current count audit','<p>Physical count and present ledger are shown separately; movements after the count can change balances. Count adjustments are not confirmed losses.</p><div id="currentCountLive" aria-live="polite">'+(account?'Loading latest count…':'Sign in to view live counts.')+'</div>')+heading(4,'Historical archive: 19 December physical count comparison. This section is frozen.',`<button onclick="csv('Count_19_Dec',[recHeads,...D.rec])">Export 97 lines</button>`)+
 `<div class="notice">Book balances reflect recorded transfers. Differences need dated issues and count times before corrections. No losses have been posted.</div>`+
 box('Comparable stock',`<div class="tools"><input placeholder="Product or code" aria-label="Product or code" oninput="search=this.value;countTable()"><select aria-label="Count status" onchange="filter=this.value;countTable()">${['All','Below','Above','Match','Changed'].map((t,i)=>`<option value="${t}">${t} (${[97,counts[1],counts[2],counts[0],8][i]})</option>`).join('')}</select></div><div id="comparison"></div>`)+
 productQuiz()+
 box('Source records',`<p>Boma_Stock_Reconciliation_19_Dec_2026.xlsx · Storeroom 19 Dec and Product checks. Original quantities retained for comparison. Updated values use the BOMA STOCK balances checked on 20 Dec. This comparison stays fixed when new movements are posted. No later Main Storeroom movement was found for 19–20 Dec.</p><p>Confirm count timing and pack quantities. Kegs follow the count sheet.</p>`+
 table(['Transfer ID','Date','Product','Destination','#Base units'],D.trans.filter(t=>D.rec.some(x=>x[0]==t.product_id&&x[5]!=x[6])).map(t=>[t.id,t.day,esc(t.product_id),places[t.to_place],num(+t.qty)])))}
+async function currentCountLive(){
+ const out=$('currentCountLive');if(!out||!account)return;
+ try{const c=await latestStoreroomCount(day);if(!out.isConnected)return;
+ if(!c){out.textContent='No physical count available.';return}
+ out.innerHTML='<p><b>'+esc(c.date)+'</b> · '+c.rows.length+' counted products · '+c.below+' below prior book · '+c.above+' above prior book (recorded count adjustments).</p>'+
+ table(['Item','Unit','#Physical count','#Count adjustment','#Live balance'],c.rows.sort((x,y)=>(x.b?.name||x.c.product_id).localeCompare(y.b?.name||y.c.product_id)).map(x=>[esc(x.b?.name||x.c.product_id)+'<small>'+esc(x.c.product_id)+'</small>',esc(x.b?.unit||''),num(Number(x.c.qty)),num(x.delta),x.b?.balance==null?'—':num(Number(x.b.balance))]));
+ }catch(e){if(out.isConnected)out.textContent='Live count unavailable: '+e.message}
+}
 function countTable(){let xs=D.rec.filter(r=>(filter=='All'||filter==diff(r)||filter=='Changed'&&r[5]!=r[6])&&(r[0]+' '+r[1]).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>Math.abs(b[7])-Math.abs(a[7]));$('comparison').innerHTML=table(['Product','Unit','#Physical','#Original book','#Updated book','#Difference','Status'],xs.map(r=>[esc(r[1])+'<small>'+esc(r[0])+'</small>'+(r[8]?'<p class="detail">'+esc(r[8])+'</p>':''),esc(r[3]),num(r[4]),num(r[5]),num(r[6]),(r[7]>0?'+':'')+num(r[7]),label(diff(r))]))}
-function receipts(){let ready=sum(D.held.filter(r=>r[6]=='Ready'),r=>r[5]);return heading(5,'18–19 Dec · Receipt exceptions and proposed destinations. Review only.',`<button onclick="csv('Receipt_review',[['Date','Supplier','Item','Qty','Destination','Amount','Status','Action'],...D.held])">Export review</button>`)+
-`<div class="cards">${card('Open balance',cash(pending),'Original review total '+cash(sum(D.held,r=>r[5]))+'',5)}${card('Ready for approval',cash(ready),'Included in the open balance',5)}${card('Details needed',cash(pending-ready),'Product, unit or destination',5)}</div>`+
+function receipts(){let ready=sum(D.held.filter(r=>r[6]=='Ready'),r=>r[5]);return heading(5,'Historical 18–19 Dec receipt exceptions. These are the original review records, not a current pending balance. See Departments for live delivery cost gaps.',`<button onclick="csv('Receipt_review',[['Date','Supplier','Item','Qty','Destination','Amount','Status','Action'],...D.held])">Export review</button>`)+
+`<div class="cards">${card('Historical open amount',cash(pending),'Original review total '+cash(sum(D.held,r=>r[5]))+'',5)}${card('Ready for approval',cash(ready),'Included in the open balance',5)}${card('Details needed',cash(pending-ready),'Product, unit or destination',5)}</div>`+
 box('Receipt lines',table(['Slip','Product and quantity','Destination','#Amount','Status','Review'],D.held.map(([dt,s,n,q,l,v,t,a])=>[esc(s)+'<small>'+dt+'</small>',esc(n)+'<p class="detail">'+esc(q)+'</p>',esc(l),cash(v),label(t),esc(a)])))+
 box('Cross-check',`<p>Previously recorded items are excluded from the pending total. Card copies add no stock.</p><p>Sources · WhatsApp slip photos, 18 Dec booking review and BOMA STOCK movement and expense records checked on 20 Dec.</p>`)}
 function basket(location,date){
