@@ -255,7 +255,7 @@ function applyRole(){
  document.querySelectorAll('[oninput^="entry("],[oninput^="finEdit("],[oninput^="setAnswer("]').forEach(n=>{n.disabled=true;n.placeholder='—'});
  const f=$('batch');if(f)f.onsubmit=e=>e.preventDefault();
 }
-function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3){compute();departmentLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
+function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4)countTable();if(page==3){compute();departmentLive();deliveryLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
 const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
 async function liveSummary(){
  const b=$('liveSummary');if(!b||!db)return;
@@ -313,9 +313,39 @@ table(['Department','#18–19 Dec legacy deliveries',...finCols,'#Result','#Marg
 barCosts()+box('Idealpos sales by group',`<p>17 Dec 06:00 – 19 Dec 06:00 · Two trading days · Item Sales(7).xlsx · Includes VAT</p>`+
 table(['Provisional allocation','Groups included','#Till total'],[...deps,'Unallocated'].map(n=>{let xs=D.sales.filter(x=>x[0]==n);return [n,xs.map(x=>esc(x[1])).join(', '),cash(sum(xs,x=>x[3]))]}).concat([['Total','Items including modifiers',cash(sum(D.sales,r=>r[3]))]]))+
 `<p>Category grouping only. The export carries zero cost prices. No daily split or profit is assumed. The long import starting 17 Feb is excluded here and remains in the database.</p>`)+
-box('Delivery register',`<p>18–19 Dec · Recorded invoice lines before empty-keg credits · ${cash(totalBuy)}</p>`+table(['Date','Destination','Item','Receipt','#Line','#Value'],D.buy.map(([id,dt,l,n,ref,v])=>[dt,places[l],esc(n),esc(ref),id,cash(v)])),'<button onclick="exportBuy()">Export register</button>')+
-box('Expenses awaiting allocation',table(['Date','Category','#Amount'],D.exp.map(x=>[x.day,esc(x.category),cash(x.total)]))+`<p>Recorded expenses are separate from purchases. Allocate them once when confirming the daily totals.</p>`)}
-function exportBuy(){csv('Deliveries_18-19_Dec',[['ID','Date','Location','Product','Supplier slip','Amount'],...D.buy])}
+liveDeliveryPanel()}
+let registerRange='since18',registerRows=[],expenseRegisterRows=[],registerToken=0;
+const deliveryExactOverrides={97127:180,97128:52,97130:1412.62,97131:35.98,97132:378.21,97134:54,97129:191.88,97133:63,97135:8.99,97126:3904.30,97339:655.15,97340:149.95,97341:139.99,97342:124.99,97343:159.98,97344:135.98,97345:169.90,97348:36.99,97349:295.92,97350:83.96,97352:1199.94,97353:334.99,97354:1154.93,97355:639.98,97356:1469.97,97357:1749.95,97358:779.97,97359:1889.93,97360:799.95,97362:69.99,97363:419.98,97364:419.98,97365:699.98,97366:254.99,97367:819.98,97368:239.98,97369:279.99,97370:239.98,97371:559.98,97372:239.98,97373:794.97,97374:139.98,97375:519,97376:150};
+function deliveryValue(m){
+ if(Object.prototype.hasOwnProperty.call(deliveryExactOverrides,m.id))return deliveryExactOverrides[m.id];
+ const match=String(m.notes||'').match(/\bline(?:\s+amount|\s+total)?\s*R\s*([\d,]+(?:\.\d{1,2})?)/i);
+ return match?Number(match[1].replace(/,/g,'')):null;
+}
+function liveDeliveryPanel(){
+ if(!account)return box('Delivery register','<p>Sign in to see current posted delivery lines, costs and expenses. The previous 18–19 December report is historical, not a current register.</p>');
+ return box('Delivery register','<p>Live posted supplier deliveries from the stock database. Transfers, count corrections and voided records are excluded. Invoice line amounts are shown before separate credits, not as net cash spending.</p><div class="tools"><label>Period ending '+esc(day)+'<select id="deliveryperiod" onchange="registerRange=this.value;deliveryLive()"><option value="since18" '+(registerRange==='since18'?'selected':'')+'>18 Dec to selected day</option><option value="1" '+(registerRange==='1'?'selected':'')+'>Selected day</option><option value="7" '+(registerRange==='7'?'selected':'')+'>Last 7 days</option><option value="30" '+(registerRange==='30'?'selected':'')+'>Last 30 days</option><option value="all" '+(registerRange==='all'?'selected':'')+'>All posted dates</option></select></label><button onclick="deliveryLive()">Refresh</button><button onclick="exportBuy()">Export register</button></div><div id="deliverylive" aria-live="polite">Loading live register…</div>')+box('Recorded expenses','<p>Recorded expenses are separate from incoming stock. Do not add the same receipt twice to total spending. Allocation and credits may require review.</p><button onclick="exportExpenses()">Export expenses</button><div id="expenseslive" aria-live="polite">Loading live expenses…</div>');
+}
+function exportBuy(){if(!registerRows.length){say('No loaded deliveries to export.');return}csv('Boma_Deliveries_'+day,registerRows)}
+function exportExpenses(){if(!expenseRegisterRows.length){say('No loaded expenses to export.');return}csv('Boma_Expenses_'+day,expenseRegisterRows)}
+async function deliveryLive(){
+ const out=$('deliverylive'),eout=$('expenseslive'),token=++registerToken;if(!out||!eout||!db)return;
+ out.textContent='Checking live deliveries…';eout.textContent='Checking live expenses…';registerRows=[];expenseRegisterRows=[];
+ const end=day,start=registerRange==='all'?null:registerRange==='since18'?'2026-12-18':deptStartDate(day,Number(registerRange));
+ const dateRange=q=>start?q.gte('day',start).lte('day',end):q.lte('day',end);
+ const report=await Promise.allSettled([
+ (async()=>{const rows=await deptAll(()=>dateRange(db.from('movements').select('id,day,product_id,to_place,qty,notes,batch_key').eq('type','Delivery').eq('void',false)).order('day',{ascending:false}).order('id',{ascending:false}));
+ const pmap=new Map(),ids=[...new Set(rows.map(m=>m.product_id))];for(let i=0;i<ids.length;i+=100){const r=await db.from('products').select('id,name,unit').in('id',ids.slice(i,i+100));if(r.error)throw Error(r.error.message);r.data.forEach(p=>pmap.set(p.id,p))}
+ if(token!==registerToken||!out.isConnected)return;
+ const values=rows.map(m=>{const p=pmap.get(m.product_id),v=deliveryValue(m);return {m,p,v}}),known=values.filter(x=>x.v!=null),amount=known.reduce((sum,x)=>sum+x.v,0);
+ registerRows=[['Movement ID','Date','Destination','Product','Code','Quantity (ledger unit)','Unit','Receipt / source notes','Line amount','Value status'],...values.map(({m,p,v})=>[m.id,m.day,places[m.to_place]||m.to_place,p?.name||m.product_id,m.product_id,m.qty,p?.unit||'',m.notes||m.batch_key||'',v,v==null?'Pending exact amount':'Documented line amount'])];
+ out.innerHTML='<p><b>'+esc(start||'All posted dates')+' to '+esc(end)+'</b> · '+rows.length+' posted delivery lines · '+known.length+' documented amounts · '+(rows.length-known.length)+' exact costs pending.</p><p><b>Documented line subtotal: '+cash(amount)+'</b> (before separate credits; excludes pending values).</p>'+table(['Date','Destination','Item','#Quantity','Receipt / source','#Line','#Value'],values.map(({m,p,v})=>[esc(m.day),esc(places[m.to_place]||m.to_place||'Unknown'),esc(p?.name||m.product_id),num(Number(m.qty))+' '+esc(p?.unit||''),esc(m.notes||m.batch_key||'No source reference'),m.id,v==null?'Pending':cash(v)]));
+ })(),
+ (async()=>{const rows=await deptAll(()=>dateRange(db.from('expenses').select('id,day,supplier,slip,category,description,amount,payment')).order('day',{ascending:false}).order('id',{ascending:false}));if(token!==registerToken||!eout.isConnected)return;
+ expenseRegisterRows=[['Expense ID','Date','Supplier','Slip','Category','Description','Amount','Payment'],...rows.map(x=>[x.id,x.day,x.supplier,x.slip,x.category,x.description,x.amount,x.payment])];
+ eout.innerHTML='<p>'+rows.length+' expense records · recorded expense subtotal '+cash(rows.reduce((s,x)=>s+Number(x.amount||0),0))+'</p>'+table(['Date','Category','Supplier / reference','Description','#Amount','Payment'],rows.map(x=>[esc(x.day),esc(x.category),esc(x.supplier||'')+'<small>'+esc(x.slip||'')+'</small>',esc(x.description||''),x.amount==null?'Pending':cash(Number(x.amount)),esc(x.payment||'')]));
+ })()]);
+ if(token!==registerToken)return;if(report[0].status==='rejected'&&out.isConnected)out.textContent='Live delivery register unavailable: '+report[0].reason.message;if(report[1].status==='rejected'&&eout.isConnected)eout.textContent='Live expense register unavailable: '+report[1].reason.message;
+}
 function finEdit(el,i,j){if(!can())return;let a=S.fin[day+'/'+i]||[];a[j]=el.value===''||!el.validity.valid?null:+el.value;S.fin[day+'/'+i]=a;save('f|'+day+'/'+i);compute()}
 function results(i){let a=S.fin[day+'/'+i]||[];let v=finCols.every((_,j)=>Number.isFinite(a[j]))?Math.round((a[0]-sum(a.slice(1)))*100)/100:null;return [v,v!=null&&a[0]>0?(100*v/a[0]).toFixed(1)+'%':'—']}
 function compute(){let done=0,total=0;deps.forEach((n,i)=>{let [v,m]=results(i);$('res'+i).textContent=v==null?'Pending':cash(v);$('margin'+i).textContent=m;if(v!=null){done++;total+=v}});$('finstatus').textContent=done==4?'Combined result from entered figures · '+cash(total):done+' of 4 complete. Combined result pending.'}
