@@ -361,7 +361,7 @@ else {
 
   <div class="search">
     <label class="lbl" for="q">Find an item</label>
-    <input id="q" type="search" autocomplete="off" placeholder="Type a name, e.g. Jameson, Coke, chicken">
+    <input id="q" type="search" autocomplete="off" placeholder="Search all locations by product name or code">
     <div class="hits" id="hits" hidden></div>
   </div>
   <section id="detail" hidden></section>
@@ -447,7 +447,7 @@ function stockTable(rows, grouped) {
   return wrapT(t);
 }
 function vOverview(box) {
-  if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Live database balances as at "+LV.asof+" SAST. Latest physical count dates are shown separately; movements can change the balance. Product variants are distinct.")); const tiles = el("div", "tiles"); box.append(tiles);
+  if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Ledger refreshed "+LV.asof+" SAST. "+(LV.lastSale?"Latest sales deduction on "+dayName(LV.lastSale,false)+".":"Sales deduction date unavailable.")+" Check later sales before using these balances. Search by name or code to see all locations.")); const tiles = el("div", "tiles"); box.append(tiles);
   [{k: "ALL", name: "All places"}].concat(PLACES.map(k => ({k, name: k}))).forEach(p => {
     const c = counts(p.k);
     const b = el("button", p.k === "ALL" ? "tile all" : "tile"); b.setAttribute("aria-pressed", String(S.place === p.k));
@@ -1279,7 +1279,7 @@ function showItem(name) {
   $("#hits").hidden = true; $("#q").value = name;
   const card = el("div", "card"); sec.append(card);
   const hd = el("div", "hd"); card.append(hd);
-  const ti = el("div"); ti.append(el("h2", null, name));
+  const ti = el("div"); ti.append(el("h2", null, productLabel(name)));
   ti.append(el("div", "meta", [it.c, it.s, it.co ? "Cost " + R(it.co) + " per " + (it.u || "unit") : "", it.se ? "Selling " + R(it.se) : ""].filter(Boolean).join(" · ")));
   const x = el("button", "btn", "Close"); x.onclick = () => { sec.hidden = true; $("#q").value = ""; };
   hd.append(ti, x);
@@ -1290,7 +1290,13 @@ function showItem(name) {
   for (const k of PLACES) {
     const v = it.p[k]; if (!v) continue;
     const r = tb.insertRow(); r.className = "r " + v.st; r.style.cursor = "default";
-    cell(r, k); cell(r, v.o || "0", "num hide-sm"); cell(r, v.i || "0", "num hide-sm"); cell(r, v.x || "0", "num hide-sm");
+    if(LV.current && !v.liveId){r.remove();continue;}
+    const location=cell(r,k);
+    if(LV.current){
+      location.append(el("div","sz",v.liveCount?"Counted "+v.liveCount:"Not counted"));
+      if(v.w)location.append(el("div","sz",v.w));
+    }
+    cell(r, v.o || "0", "num hide-sm"); cell(r, v.i || "0", "num hide-sm"); cell(r, v.x || "0", "num hide-sm");
     cell(r, ["none", "blank", "nf"].includes(v.st) ? "0" : v.q, "num left " + v.st); cell(r, pill(v.st));
   }
   bd.append(wrapT(t));
@@ -1310,17 +1316,24 @@ function showItem(name) {
   sec.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start"});
 }
 
-const names = Object.keys(D.items).sort((a, b) => a.localeCompare(b));
+function stockSearchKey(value) { return value.toLowerCase().replace(/jimandor/g,"jimador"); }
+function productLabel(name) {
+  const row = LV.current && Object.values(D.items[name].p).find(v=>v.liveId);
+  return row ? row.liveName+" ("+row.liveId+(row.oldCode?", old code":"")+")" : name;
+}
 $("#q").addEventListener("input", (e) => {
   const s = e.target.value.trim().toLowerCase(); const box = $("#hits"); box.textContent = "";
   if (s.length < 2) { box.hidden = true; return; }
-  const words = s.split(/\s+/);
-  const found = names.filter(n => { const l = n.toLowerCase(); return words.every(w => l.includes(w)); }).slice(0, 30);
+  const words = stockSearchKey(s).split(/\s+/);
+  const found = Object.keys(D.items).filter(n => {
+    if(LV.current && !Object.values(D.items[n].p).some(v=>v.liveId))return false;
+    const l = stockSearchKey(n+" "+productLabel(n)); return words.every(w => l.includes(w));
+  }).sort((a,b)=>Number(productLabel(a).includes(", old code"))-Number(productLabel(b).includes(", old code"))||a.localeCompare(b)).slice(0,30);
   if (!found.length) { const e2 = el("div", "empty", "No item with that name."); e2.style.padding = "10px 14px"; box.append(e2); }
   for (const n of found) {
     const b = el("button"); b.type = "button";
     const where = Object.entries(D.items[n].p).filter(([, v]) => !["none", "blank", "nf"].includes(v.st)).map(([k]) => k).join(", ") || "no stock";
-    b.append(el("span", null, n), el("small", null, where)); b.onclick = () => showItem(n); box.append(b);
+    b.append(el("span", null, productLabel(n)), el("small", null, where)); b.onclick = () => showItem(n); box.append(b);
   }
   box.hidden = false;
 });
@@ -1975,7 +1988,7 @@ function route() {
   S.view = Object.hasOwn(VIEWS,h) ? h : "overview"; render();
 }
 /* ---------- Live link (16 Dec): website copy adds NEW stock database lines on top of this snapshot ----------
-   Lines typed into the database (ChatGPT, Stock database page) that the workbook does not have yet are added to the
+   Lines entered in the stock database that the workbook does not have yet are added to the
    balances, movements, waste, till sales and expenses. Lines already copied into the workbook ("[DB#id]") are skipped,
    so nothing is counted twice. If the database cannot be reached, the page keeps the figures above (last upload). */
 const LV = {n: 0, ok: false, current:false, asof:"", start:""};
@@ -2068,8 +2081,10 @@ async function liveLink() {
       lAll(() => sb.from("sales_lines").select("id,day,place_id,product_id,qty,amount,till_item,comp,deducted").eq("source", "site").eq("deducted", true).gte("day", from).order("id")),
       lAll(() => sb.from("expenses").select("id,day,supplier,slip,category,description,amount,payment,bought_by").eq("source", "site").order("id"))]);
     const seen = new Set(D.live.mv), voidSeen = new Set(D.live.mvv), slSeen = new Set(D.live.sl), exSeen = new Set(D.live.ex);
+    const stockLabel = value => String(value ?? "").replace(/chat\s*gpt/gi, "Stock office");
     const todo = [];
     for (const m of mv) {
+      for (const key of ["who","created_by","notes","void_reason"]) if(m[key]) m[key]=stockLabel(m[key]);
       if (!seen.has(m.id) && !m.void) todo.push([m, 1]);
       else if (seen.has(m.id) && m.void && !voidSeen.has(m.id)) todo.push([m, -1]);
     }
@@ -2142,13 +2157,15 @@ async function syncCurrentStock() {
   try{
     const {data:auth}=await SB.auth.getSession();
     if(!auth?.session){note(D.updated+" · Historical snapshot only; sign in for live stock");return}
-    const [live,countsData,period,history,periods]=await Promise.all([
+    const [live,countsData,period,history,periods,lastSale]=await Promise.all([
       lAll(()=>SB.from("stock_now").select("place_id,product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance,on_sheet").order("place_id").order("product_id")),
       lAll(()=>SB.from("counts").select("id,day,place_id,product_id,qty").order("day").order("id")),
       SB.from("current_period").select("starts"),
       SB.from("openings").select("period_id,product_id,qty").eq("place_id","back"),
-      SB.from("periods").select("id,starts")
+      SB.from("periods").select("id,starts"),
+      SB.from("sales_lines").select("day").eq("deducted",true).order("day",{ascending:false}).limit(1).then(r=>r.error?null:r.data?.[0]?.day,()=>null)
     ]);
+    LV.lastSale=lastSale;
     const fields=["opening","qty_in","sold","qty_out","balance"];
     const locations=new Set(live.map(r=>r.place_id));
     if(period.error||!period.data?.length||Object.keys(LPLACE).some(k=>!locations.has(k))||!live.every(r=>r.product_id&&r.name&&fields.every(k=>r[k]!=null&&Number.isFinite(Number(r[k])))))throw Error("Incomplete current stock");
@@ -2184,7 +2201,12 @@ async function syncCurrentStock() {
       v.mn=Number.isFinite(level)?level:1;v.st=balance<0?"check":balance===0?(r.on_sheet?"out":"none"):balance<v.mn?"low":"ok";
       // Legacy aliases remain distinct records; do not display a duplicate zero as a verified shortage of the positive variant.
       const aliases={"GIN-10":"TEQ-10","WIN-39":"WIN-24"},other=aliases[r.product_id]&&byLocation.get(r.place_id+"|"+aliases[r.product_id]);
-      delete v.w;if(balance===0&&other&&Number(other.balance)>0){v.st="check";v.w="Check legacy variant: "+other.name+" has a positive balance. Do not merge or reorder without checking.";}
+      delete v.w;
+      v.oldCode=Boolean(other);
+      if(other){
+        if(balance===0)v.st="check";
+        v.w="Old code. "+pk+" balance for "+other.name+" ("+other.product_id+") is "+lQty(D.items[nameMap.get(other.product_id)],Number(other.balance))+". Counts are separate.";
+      }
       delete v.cl;delete v.cd;pl.liveItems.push(name);
     }
     for(const p of D.places)p.liveItems.sort((a,b)=>(D.items[a].p[p.k].liveCategory||"").localeCompare(D.items[b].p[p.k].liveCategory||"")||(D.items[a].p[p.k].liveName||a).localeCompare(D.items[b].p[p.k].liveName||b));
