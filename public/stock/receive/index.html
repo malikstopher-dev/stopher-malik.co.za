@@ -1,0 +1,62 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boma Café | Receive and transfer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f2;color:#252626;font:16px/1.4 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:18px 14px 60px}h1,h2,p{margin:0 0 10px}h1{font-size:24px}h2{font-size:18px}
+section{background:white;padding:18px;margin:14px 0;border:1px solid #dad8d3;border-radius:8px}
+label,summary{display:block;font-size:14px;font-weight:600}summary{cursor:pointer;text-decoration:underline;padding:8px 0}
+input,select,textarea,button{font:inherit;font-size:16px;padding:10px;border:1px solid #b6b5b0;min-width:0;border-radius:5px;background:white;color:inherit}
+input,select,textarea{display:block;width:100%;margin:5px 0 9px;font-weight:400}button{cursor:pointer;font-weight:600}
+button:hover{border-color:#b3481f}button.primary{background:#252626;color:white}button:disabled{opacity:.55;cursor:default}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(208px,100%),1fr));gap:4px 12px}
+.actions{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
+.line{display:grid;grid-template-columns:2.4fr 1fr 1fr 1fr auto;align-items:end;gap:9px;border-top:1px solid #ddd;padding:12px 0}
+.line button{margin-bottom:9px}.total{grid-column:1/-1;color:#18533f;font-weight:600}
+#message{position:sticky;top:0;z-index:2;background:#e0efe7;color:#174e38;border-radius:6px;padding:12px;margin:6px 0;overflow-wrap:anywhere}
+#message:empty,[hidden]{display:none!important}#message.bad{background:#fff0e3;color:#872f10}
+small,.muted{color:#5a5b58;font-size:14px}.row{border-top:1px solid #ddd;padding:10px 0;display:flex;justify-content:space-between;align-items:center;gap:8px;overflow-wrap:anywhere}
+#photo{max-width:100%;max-height:360px;object-fit:contain;cursor:zoom-in}#photo.large{max-height:none;cursor:zoom-out}
+#review{border:2px solid #384941}input[type=checkbox]{width:20px;display:inline;vertical-align:middle;height:20px}
+#list{max-height:320px;overflow:auto}fieldset{padding:0;margin:0;border:0;min-width:0}
+#summary{white-space:pre-wrap;overflow-wrap:anywhere;margin-bottom:14px}#readout{white-space:pre-wrap}
+@media(max-width:740px){.line{grid-template-columns:1fr 1fr}.line label:first-child{grid-column:1/-1}.line button{font-size:14px}section{padding:13px}.row{font-size:14px}}
+</style></head><body><main>
+<h1>Receive and transfer</h1>
+<p id="help">Open this page from the Boma stock workspace with an editor account.</p>
+<div id="message" role="status" aria-live="polite"></div>
+<div hidden id="workspace">
+<div class="actions"><button id="newD" class="primary">Receive stock</button><button id="newT">Transfer stock</button><button id="back">Live stock</button></div>
+<section id="inbox"><div class="actions"><h2>Shared register</h2><button id="refresh">Refresh</button></div>
+<p class="muted">Open an existing reference first. Pending items have no effect on stock.</p>
+<label>Find a slip or transfer<input type="search" id="find" placeholder="Supplier or reference"></label>
+<div id="list"></div></section>
+<div id="edit" hidden>
+<fieldset id="editor">
+<section><h2 id="title"></h2>
+<fieldset id="header"><div class="grid">
+<label>Trading date<input type="date" id="date"></label>
+<label id="supLabel">Supplier<input id="supplier" maxlength="100" placeholder="As printed on the slip"></label>
+<label><span id="refLabel">Invoice number</span><input id="ref" maxlength="90"></label>
+<label id="fromLabel">From<select id="from"></select></label>
+<label>To<select id="to"></select></label>
+<label id="amountLabel">Slip total (R), optional<input type="number" step=".01" min="0" id="amount" placeholder="0.00"></label></div>
+<label>Slip photo, optional<input id="file" type="file" accept="image/*"></label></fieldset>
+<img id="photo" alt="Slip to review" hidden>
+<div id="scan" hidden><button id="read">Read photo on this device</button> <small id="progress"></small></div>
+<details id="quick"><summary>Read a list or paste text from a slip</summary>
+<label>One product per line<textarea id="words" rows="5" placeholder="12 Corona&#10;3 Smirnoff 1818&#10;2 x 24 Red Bull"></textarea></label>
+<button id="suggest">Suggest items</button><p id="readout" class="muted"></p></details>
+</section>
+<section><h2>Items</h2>
+<p class="muted">Enter 2 packs of 24 as quantity 2, units each 24. For loose items use 1 unit each. Check bottle sizes and the product code.</p>
+<div id="lines"></div><div class="actions"><button id="add">+ Add item</button><span id="subtotal"></span></div>
+<p id="warning" class="muted"></p></section>
+<div class="actions"><button id="save">Save pending</button><button id="check" class="primary">Review items</button><button id="close">Back to register</button></div>
+</fieldset>
+<section id="review" hidden><h2>Check before posting</h2><div id="summary"></div>
+<label id="overlapLabel" hidden><input type="checkbox" id="overlap"> I checked the matching earlier movement. This is a separate transaction.</label>
+<label><input type="checkbox" id="confirmed"> <span id="statement"></span></label>
+<div class="actions"><button class="primary" id="post">Confirm and update stock</button><button id="amend">Edit items</button></div></section>
+</div></div>
+</main><script src="/stock/receive/receive.js?v=1"></script></body></html>

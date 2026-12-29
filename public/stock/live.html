@@ -2122,6 +2122,11 @@ async function liveLink() {
       DAYS.splice(0, DAYS.length, ...[...new Set(D.moves.map(m => m.day))].sort().reverse());
       TYPES.splice(0, TYPES.length, ...[...new Set(D.moves.map(m => m.w))].sort());
     }
+    // Mark only the in-memory additions, preserving historical rows across refreshes.
+    for(const [m,sign] of todo)(sign>0?seen:voidSeen).add(m.id);
+    for(const s of sales)slSeen.add(s.id);
+    for(const e of ex)exSeen.add(e.id);
+    Object.assign(D.live,{mv:[...seen],mvv:[...voidSeen],sl:[...slSeen],ex:[...exSeen]});
     LV.n = n; LV.ok = true;
     note(n ? "plus " + n + " newer line" + (n === 1 ? "" : "s") + " from the stock database (live)" : "live with the stock database");
     if (n) { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -2193,7 +2198,30 @@ async function syncCurrentStock() {
 window.addEventListener("hashchange", () => { route(); window.scrollTo(0, 0); });
 route();
 loadLiveBookings();
-liveLink().then(syncCurrentStock);
+let checking=false, lastStamp='';
+async function checkLatest(first=false){
+ if(checking||!SB||!D.live)return;
+ if(!first&&(document.hidden||!['overview','sheets','movements','day','range'].includes(S.view)||
+   document.activeElement?.matches('input,textarea,select,[contenteditable]')||document.querySelector('dialog[open]')))return;
+ checking=true;
+ try{
+  const stamps=await Promise.all(['movements','counts','sales_lines'].map(t=>SB.from(t).select('id').order('id',{ascending:false}).limit(1)));
+  const voided=await SB.from('movements').select('void_at').eq('void',true).order('void_at',{ascending:false,nullsFirst:false}).limit(1);
+  const ok=![...stamps,voided].some(r=>r.error);
+  const stamp=JSON.stringify([...stamps.map(r=>r.data?.[0]?.id),voided.data?.[0]?.void_at,new Date(Date.now()+7200000).toISOString().slice(0,10)]);
+  if(!first&&ok&&lastStamp===stamp&&LV.current)return;
+  LV.ok=false;
+  await liveLink();await syncCurrentStock();
+  if(ok&&LV.current&&LV.ok)lastStamp=stamp;
+ }catch{document.querySelector('#upd').textContent='Refresh failed. Check your connection before using these balances.'}
+ finally{checking=false}
+}
+checkLatest(true);
+if(SB&&section.uid){
+ setInterval(()=>checkLatest(),30000);
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkLatest()});
+ window.addEventListener('focus',()=>checkLatest());
+}
 
 }
 window.CAN_PRINT = true;

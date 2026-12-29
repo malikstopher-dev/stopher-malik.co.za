@@ -149,7 +149,7 @@ const TYPES = ["Delivery", "Transfer", "Waste/Breakage", "Staff use", "Owner use
 async function pageMoves() {
   const to = todaySA(), from = addDays(to, -7);
   show(`
-    ${S.admin ? `<details class="card" id="addcard"><summary class="hd"><h2>Add a move</h2><span class="meta">delivery, transfer, waste, staff or owner use</span></summary><form class="bd form" id="add">
+    ${S.admin ? `<div class="card bd"><button type="button" id="shared-intake">Receive or transfer with a reference</button> <small>Use the shared register for deliveries and transfers from ChatGPT or the website. Check it before entering a manual movement.</small></div><details class="card" id="addcard"><summary class="hd"><h2>Add a move</h2><span class="meta">delivery, transfer, waste, staff or owner use</span></summary><form class="bd form" id="add">
       <label><span class="lbl">Day</span><input type="date" name="day" value="${to}" required></label>
       <label><span class="lbl">Type</span><select name="type">${TYPES.map((t) => `<option>${t}</option>`).join("")}</select></label>
       <label class="grow"><span class="lbl">Item</span><input name="item" list="items" required autocomplete="off" placeholder="Start typing the item name"><datalist id="items">${[...S.products.values()].filter((p) => p.active).map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></label>
@@ -191,6 +191,7 @@ async function pageMoves() {
     cols: [{h: "Day", t: "d", w: 12}, {h: "Type", w: 16}, {h: "Item", w: 36}, {h: "From", w: 16}, {h: "To", w: 16}, {h: "Qty", t: "n", w: 9}, {h: "Unit", w: 8}, {h: "Who", w: 14}, {h: "Notes", w: 50}, {h: "Voided", w: 30}],
     rows: shown().map((m) => { const p = S.products.get(m.product_id); return [m.day, m.type, p ? p.name : m.product_id, placeName(m.from_place), placeName(m.to_place), +m.qty, p ? p.unit : "", m.who || "", m.notes || "", m.void ? `${m.void_by}: ${m.void_reason}` : ""]; })}], "#mmsg");
   if (S.admin) {
+    $("#shared-intake").onclick=()=>section.navigate("receive");
     const f = $("#add");
     f.item.oninput = () => { const p = S.byName.get(norm(f.item.value)); $("#unit").textContent = p ? `(${p.unit})` : ""; };
     f.onsubmit = async (e) => {
