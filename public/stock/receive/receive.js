@@ -14,6 +14,7 @@ async function pages(get){
 const label=p=>p.name+' · '+p.id+(p.size?' · '+p.size:'');
 let products=[],places=[],tickets=[],kind,current,photo,locked,dirty,busy=false,reviewing=false;
 const name=id=>places.find(p=>p.id===id)?.name||id,product=id=>products.find(p=>p.id===id);
+const stockLabel = value => String(value ?? "").replace(/chat\s*gpt/gi, "Stock office");
 function failure(e){
  const duplicate=e.code==='23505';
  msg(duplicate?'Already saved. Open the original reference in the register before continuing.':
@@ -31,7 +32,7 @@ function paint(){
  for(const t of rows.slice(0,100)){
   const row=make('div','');row.className='row';
   const info=make('div',[t.day.split('-').reverse().join('/'),t.supplier||name(t.origin),t.reference,'to '+name(t.destination)].join(' · '));
-  info.append(document.createElement('br'),make('small',(t.done?'Posted':'Pending')+' · '+t.channel+(t.amount!=null?' · R'+Number(t.amount).toFixed(2):'')));
+  info.append(document.createElement('br'),make('small',(t.done?'Posted':'Pending') +(t.amount!=null?' · R'+Number(t.amount).toFixed(2):'')));
   const btn=make('button',t.done?'View':'Open');btn.onclick=guard(()=>open(t));row.append(info,btn);$('list').append(row)
  }
  if(rows.length>100)$('list').append(make('small','Showing the first 100. Search by reference for older records.'));
@@ -104,7 +105,7 @@ async function open(t){
   show('check',false);show('add',false);show('quick',false);
   for(const e of $('lines').querySelectorAll('input,button'))e.disabled=true;
   const moves=check(await db.from('movements').select('id,void').like('batch_key','BOMA-TICKET:'+t.id+':%'));
-  msg('Posted by '+post.confirmed_by+'. '+moves.length+' movements. '+(moves.some(m=>m.void)?'Voided movements present. Check history.':''));return
+  msg('Posted by '+stockLabel(post.confirmed_by)+'. '+moves.length+' movements. '+(moves.some(m=>m.void)?'Voided movements present. Check history.':''));return
  }
  msg('Pending. Verify the items before posting. The original slip will stay on file.')
 }
@@ -207,7 +208,7 @@ try{
  $('help').textContent='Loading stock…';
  [products,places]=await Promise.all([pages(()=>db.from('products').select('id,name,size,unit,units_per_pack').eq('active',true).order('name').order('id')),db.from('places').select('id,name').order('sort').then(check)]);
  for(const p of places)for(const key of ['to','from'])$(key).add(new Option(p.name,p.id));
- await refresh();show('workspace');$('help').textContent='Use the same invoice or dispatch reference here and in ChatGPT.';
+ await refresh();show('workspace');$('help').textContent='Search the register before entering a slip. Only posted entries update stock.';
  setInterval(()=>{if(!document.hidden&&!busy&&!$('inbox').hidden)refresh().catch(()=>msg('Register could not refresh. Check the connection.',true))},30000)
 }catch{msg('Stock register unavailable. Check your editor login and reload.',true)}
 })();
