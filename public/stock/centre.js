@@ -90,14 +90,17 @@ function openWorkspace(data){
  by('role').textContent=data.name+' · '+level();
  by('gate').hidden=true;by('workspace').hidden=false;route();
 }
-const views={dashboard:['Dashboard','/stock/planning.html'],live:['Live stock','/stock/live.html'],database:['Stock database','/stock/db/'],staff:['Staff register','/stock/staff/']};
+const intakeLink=document.createElement('a');
+intakeLink.href='#receive';intakeLink.textContent='Receive & transfer';intakeLink.hidden=true;
+document.querySelector('.sitebar nav a[href="#live"]').after(intakeLink);
+const views={receive:['Receive & transfer','/stock/receive/'],dashboard:['Dashboard','/stock/planning.html'],live:['Live stock','/stock/live.html'],database:['Stock database','/stock/db/'],staff:['Staff register','/stock/staff/']};
 let current='';
 const aliases={overview:'live',sheets:'live',day:'live',range:'live',movements:'live',slips:'live',expenses:'live',damages:'live',bookings:'live',equipment:'live',roster:'live',buy:'live',stock:'database',moves:'database',till:'database',batch:'database',balances:'dashboard',count:'dashboard',departments:'dashboard'};
 // Staff register pages are #staff, #staff-pay and so on, because Live stock has its own #roster.
 const staffPage=hash=>/^staff-(today|grid|roster|summary|pay|staff)$/.exec(hash)?.[1];
 function route(){
  if(!ctx)return;
- const hash=location.hash.slice(1),open=[...(ctx.stock?['live','dashboard','database']:[]),...(ctx.staff?['staff']:[])];
+ const hash=location.hash.slice(1),open=[...(ctx.stock?['live','dashboard','database']:[]),...(ctx.admin&&ctx.uid?['receive']:[]),...(ctx.staff?['staff']:[])];
  let section=Object.hasOwn(views,hash)?hash:Object.hasOwn(aliases,hash)?aliases[hash]:staffPage(hash)?'staff':'';
  if(!open.includes(section))section=open[0];
  current=section;
@@ -109,7 +112,7 @@ function route(){
  by('screen').replaceChildren();if(needs)return;
  const frame=document.createElement('iframe');frame.title=label;
  const inner=section==='staff'?staffPage(hash):aliases[hash]===section&&hash;
- frame.src=url+'?workspace=20261228live2'+(inner?'#'+inner:'');
+ frame.src=url+'?workspace=20261229intake1'+(inner?'#'+inner:'');
  by('screen').append(frame);
 }
 window.stockSection=(w)=>{
