@@ -70,7 +70,7 @@ h3 { font-family: var(--display); font-size: .82rem; text-transform: uppercase; 
 .pill.low { background: var(--low-bg); color: var(--low); border: 1px solid var(--low); }
 .pill.check { background: var(--chk-bg); color: var(--ink); border: 1px solid var(--ink); }
 .pill.none, .pill.blank { color: var(--soft); border: 1px dashed var(--soft); }
-.pill.nc, .pill.nf { background: var(--chk-bg); color: var(--ink); border: 1px dashed var(--ink); }
+.pill.nc, .pill.nf, .pill.bz { background: var(--chk-bg); color: var(--ink); border: 1px dashed var(--ink); }
 .pill.ok { color: var(--soft); }
 
 .bar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 26px; border-bottom: 2px solid var(--ink); padding-bottom: 8px; }
@@ -376,8 +376,8 @@ else {
 function boot(D) {
 
 
-const ORDER = {check: 0, out: 1, low: 2, nc: 3, nf: 4, blank: 5, none: 6, ok: 7};
-const LABEL = {out: "Out of stock", low: "Running low", check: "Check", none: "Nothing booked here", ok: "In stock", blank: "Counted 0", nc: "Not counted yet", nf: "Not found at count, still checking"};
+const ORDER = {check: 0, out: 1, low: 2, bz: 3, nc: 4, nf: 5, blank: 6, none: 7, ok: 8};
+const LABEL = {out: "Out of stock", bz: "Book zero · verify", low: "Running low", check: "Check", none: "Nothing booked here", ok: "In stock", blank: "Counted 0", nc: "Not counted yet", nf: "Not found at count, still checking"};
 const PLACES = D.places.map(p => p.k);
 const S = {view: "overview", place: "ALL", show: "attn", sheet: PLACES[0], hideNil: true, day: null,
            mPlace: "", mType: "", mFrom: "", mTo: "", mItem: ""};
@@ -414,7 +414,7 @@ $("#upd").textContent = D.updated + (section.uid?' · Checking live entries…':
 
 /* ---------- Overview ---------- */
 function counts(k) {
-  const c = {out: 0, low: 0, check: 0, none: 0, ok: 0, blank: 0, nc: 0, nf: 0};
+  const c = {out: 0, low: 0, check: 0, bz: 0, none: 0, ok: 0, blank: 0, nc: 0, nf: 0};
   for (const p of D.places) if(k==="ALL"||p.k===k) for(const r of rowsFor(p)) c[r.v.st]=(c[r.v.st]||0)+1;
   return c;
 }
@@ -447,16 +447,17 @@ function stockTable(rows, grouped) {
   return wrapT(t);
 }
 function vOverview(box) {
-  if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Live database balances as at "+LV.asof+" SAST. Latest physical count dates are shown separately; movements can change the balance. Product variants are distinct.")); const tiles = el("div", "tiles"); box.append(tiles);
+  if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Live database balances as at "+LV.asof+" SAST. Out = zero ledger balance and physical zero in that location’s latest dated count. Book zero / verify = ledger is zero, but the latest count did not confirm zero. Both stay visible; neither is an unexplained shortage. Product variants are distinct.")); const tiles = el("div", "tiles"); box.append(tiles);
   [{k: "ALL", name: "All places"}].concat(PLACES.map(k => ({k, name: k}))).forEach(p => {
     const c = counts(p.k);
     const b = el("button", p.k === "ALL" ? "tile all" : "tile"); b.setAttribute("aria-pressed", String(S.place === p.k));
     b.append(el("b", null, p.name));
     const n = el("div", "nums");
-    if (c.out) n.append(el("span", "pill out", c.out + " out"));
+    if (c.out) n.append(el("span", "pill out", c.out + (LV.current?" counted out":" out")));
     if (c.low) n.append(el("span", "pill low", c.low + " low"));
     if (c.check) n.append(el("span", "pill check", c.check + " check"));
-    if (!c.out && !c.low && !c.check) n.append(el("span", "ok", "Nothing to flag"));
+    if (c.bz) n.append(el("span", "pill bz", c.bz + " book zero / verify"));
+    if (!c.out && !c.low && !c.check && !c.bz) n.append(el("span", "ok", "Nothing to flag"));
     b.append(n); b.onclick = () => { S.place = p.k; render(); }; tiles.append(b);
   });
   const bar = el("div", "bar"); box.append(bar);
@@ -472,7 +473,7 @@ function vOverview(box) {
     if (S.show === "attn") {
       const flag = rows.filter(r => ["out", "low", "check"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name));
       box.append(flag.length ? stockTable(flag, false) : el("div", "empty", "Nothing out of stock or running low."));
-      for (const [sts, txt] of [[["nc"], " not counted at the stock take (book figure shown, please count)"], [["nf"], " not found at the stock take (still checking)"], [["blank", "none"], " counted 0 (dash or blank on the sheet) and nothing booked since"]]) {
+      for (const [sts, txt] of [[["bz"], " with zero ledger balance, not confirmed zero at the latest location count (verify before buying)"], [["nc"], " not counted at the stock take (book figure shown, please count)"], [["nf"], " not found at the stock take (still checking)"], [["blank", "none"], " counted 0 (dash or blank on the sheet) and nothing booked since"]]) {
         const grp = rows.filter(r => sts.includes(r.v.st));
         if (!grp.length) continue;
         const det = el("details"); det.style.marginTop = "8px";
@@ -506,7 +507,7 @@ function vSheets(box) {
 /* Table wider than the screen: scroll inside its own box (header + item names stay put); otherwise the header sticks to the window. */
 function fitSheet(w) { const t = w.firstChild; w.classList.remove("scroll"); t.style.width = "auto"; const need = t.offsetWidth; t.style.width = ""; if (need > w.clientWidth) w.classList.add("scroll"); }
 window.addEventListener("resize", () => document.querySelectorAll(".sw").forEach(fitSheet));
-const SHORT_ST = {out: "Out", low: "Low", check: "Check", blank: "Counted 0", nc: "Not counted", nf: "Not found"};
+const SHORT_ST = {out: "Out", bz: "Book zero", low: "Low", check: "Check", blank: "Counted 0", nc: "Not counted", nf: "Not found"};
 function shortPill(st) { const x = pill(st); if (SHORT_ST[st]) { x.textContent = SHORT_ST[st]; x.title = LABEL[st]; } return x; }
 function placeSheet(p) {
   const sec = el("section", "psec");
@@ -518,8 +519,8 @@ function placeSheet(p) {
   const pp = el("div", "pp"); pp.textContent=LV.current?"Current ledger period from "+LV.start+" · checked "+LV.asof+" SAST":"Historical snapshot: "+D.since+" to "+D.updated;ti.append(pp);
   const st = el("div", "stats"); sec.append(st);
   const stat = (t, v, cls) => { const d = el("div", cls || ""); d.append(el("small", null, t), el("b", null, v)); st.append(d); };
-  stat("Items", String(rows.length)); stat("Stock value at cost", R(total)); stat("Out of stock", String(c.out), c.out ? "o" : "");
-  stat("Running low", String(c.low), c.low ? "l" : ""); if (c.check) stat("Check", String(c.check)); stat("No cost price", String(noPrice));
+  stat("Items", String(rows.length)); stat("Stock value at cost", R(total)); stat(LV.current?"Counted out":"Out of stock", String(c.out), c.out ? "o" : "");
+  stat("Running low", String(c.low), c.low ? "l" : ""); if (c.check) stat("Check", String(c.check)); if(c.bz)stat("Book zero / verify", String(c.bz)); stat("No cost price", String(noPrice));
   const cday = LV.current?"":(D.since || "").replace(/ \d{4}$/, "");
   /* Later counts are booked as "Count correction" lines (14 Dec count = corrections dated 13 Dec), so Closing already holds them. */
   const cc = D.moves.filter(m => m.w === "Count correction" && (m.f === p.k || m.to === p.k)).map(m => m.day).sort();
@@ -1770,17 +1771,17 @@ function xlPlace(p, all) {
     rows: out};
 }
 function xlSummary() {
-  const rows = D.places.map(p => { const c = counts(p.k); const v = rowsFor(p).reduce((a, r) => a + (r.v.v || 0), 0); return [p.name, rowsFor(p).length, c.ok, c.low, c.out, c.check, Math.round(v * 100) / 100]; });
-  const t = rows.reduce((a, r) => a + r[6], 0);
-  rows.push([]); rows.push([{v: "ALL PLACES", s: "b"}, "", "", "", "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
+  const rows = D.places.map(p => { const c = counts(p.k); const v = rowsFor(p).reduce((a, r) => a + (r.v.v || 0), 0); return [p.name, rowsFor(p).length, c.ok, c.low, c.out, c.check, c.bz, Math.round(v * 100) / 100]; });
+  const t = rows.reduce((a, r) => a + r[7], 0);
+  rows.push([]); rows.push([{v: "ALL PLACES", s: "b"}, "", "", "", "", "", "", {v: Math.round(t * 100) / 100, s: "br"}]);
   return {name: "Summary", title: "Stock summary", sub: "The Boma Cafe Sandton · Period from " + D.since + " · Updated " + D.updated, noFilter: true,
-    cols: [{h: "Place", w: 28}, {h: "Items", t: "n"}, {h: "In stock", t: "n"}, {h: "Running low", t: "n", w: 12}, {h: "Out of stock", t: "n", w: 12}, {h: "Check", t: "n"}, {h: "Stock value at cost", t: "r", w: 18}], rows};
+    cols: [{h: "Place", w: 28}, {h: "Items", t: "n"}, {h: "In stock", t: "n"}, {h: "Running low", t: "n", w: 12}, {h: LV.current?"Counted out":"Out of stock", t: "n", w: 14}, {h: "Check", t: "n"}, {h: "Book zero / verify", t: "n", w: 18}, {h: "Stock value at cost", t: "r", w: 18}], rows};
 }
 function xlAttention() {
   const rows = [];
-  for (const p of D.places) for (const r of rowsFor(p).filter(r => ["out", "low", "check"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name)))
+  for (const p of D.places) for (const r of rowsFor(p).filter(r => ["out", "low", "check", "bz"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name)))
     rows.push([p.k, r.cat, r.name, r.it.s, r.v.n ? r.v.n[4] : null, r.v.q, r.it.u, stCell(r.v.st), r.v.d != null && r.v.st === "low" ? r.v.d : null]);
-  return {name: "Out and running low", title: "Out of stock and running low", cols: [{h: "Place", w: 12}, {h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size"}, {h: "Left", t: "n"}, {h: "Left (bottles / packs)", w: 20}, {h: "Unit"}, {h: "Status", w: 14}, {h: "Days left", t: "n"}], rows};
+  return {name: "Stock attention", title: "Counted out, low and book zero for verification", cols: [{h: "Place", w: 12}, {h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size"}, {h: "Left", t: "n"}, {h: "Left (bottles / packs)", w: 20}, {h: "Unit"}, {h: "Status", w: 14}, {h: "Days left", t: "n"}], rows};
 }
 function xlMoves(ms, title) {
   return {name: "Movements", title: title || "Movements",
@@ -2135,6 +2136,12 @@ async function liveLink() {
   }
 }
 
+function liveStockStatus(balance,onSheet,level,count,latestDay){
+  if(balance<0)return "check";
+  if(balance===0){if(!onSheet)return "none";return count&&count.qty!=null&&Number(count.qty)===0&&count.day===latestDay?"out":"bz";}
+  return balance<level?"low":"ok";
+}
+
 // All current balances are authoritative from stock_now; historical snapshot remains intact for movement history.
 async function syncCurrentStock() {
   const note=text=>{$("#upd").textContent=text;};
@@ -2152,7 +2159,7 @@ async function syncCurrentStock() {
     const fields=["opening","qty_in","sold","qty_out","balance"];
     const locations=new Set(live.map(r=>r.place_id));
     if(period.error||!period.data?.length||Object.keys(LPLACE).some(k=>!locations.has(k))||!live.every(r=>r.product_id&&r.name&&fields.every(k=>r[k]!=null&&Number.isFinite(Number(r[k])))))throw Error("Incomplete current stock");
-    const countByKey=new Map();for(const c of countsData) countByKey.set(c.place_id+"|"+c.product_id,c);
+    const countByKey=new Map(),lastPlaceCount=new Map();for(const c of countsData){countByKey.set(c.place_id+"|"+c.product_id,c);const last=lastPlaceCount.get(c.place_id);if(!last||c.day>last)lastPlaceCount.set(c.place_id,c.day);}
     const nameMap=new Map(),used=new Map(),meta={};
     for(const r of live){
       if(nameMap.has(r.product_id))continue;
@@ -2181,10 +2188,10 @@ async function syncCurrentStock() {
       v.o=lQty(it,op);v.i=lQty(it,inc);v.so=lQty(it,sold);v.ot=lQty(it,out);v.x=lQty(it,sold+out);v.q=lQty(it,balance);
       v.v=balance>0&&it.pc!=null?Math.round(balance*it.pc*100)/100:null;v.d=null;v.pu=0;
       const level=r.low_level!=null?Number(r.low_level):(r.unit==="shot"?(r.place_id==="storeroom"||r.place_id==="back"?(it.kp||30):10):r.unit==="glass"?(r.place_id==="storeroom"||r.place_id==="back"?3:2):r.unit==="stick"?20:r.unit==="each"?(r.place_id==="storeroom"||r.place_id==="back"?6:4):1);
-      v.mn=Number.isFinite(level)?level:1;v.st=balance<0?"check":balance===0?(r.on_sheet?"out":"none"):balance<v.mn?"low":"ok";
+      v.mn=Number.isFinite(level)?level:1;v.st=liveStockStatus(balance,r.on_sheet,v.mn,c,lastPlaceCount.get(r.place_id));
       // Legacy aliases remain distinct records; do not display a duplicate zero as a verified shortage of the positive variant.
       const aliases={"GIN-10":"TEQ-10","WIN-39":"WIN-24"},other=aliases[r.product_id]&&byLocation.get(r.place_id+"|"+aliases[r.product_id]);
-      delete v.w;if(balance===0&&other&&Number(other.balance)>0){v.st="check";v.w="Check legacy variant: "+other.name+" has a positive balance. Do not merge or reorder without checking.";}
+      delete v.w;if(v.st==="bz")v.w=c?"Latest physical count: "+dayName(c.day,false)+". Zero has not been physically confirmed in the latest location count.":"No physical count recorded at this location. Verify before ordering.";if(balance===0&&other&&Number(other.balance)>0){v.st="check";v.w="Check legacy variant: "+other.name+" has a positive balance. Do not merge or reorder without checking.";}
       delete v.cl;delete v.cd;pl.liveItems.push(name);
     }
     for(const p of D.places)p.liveItems.sort((a,b)=>(D.items[a].p[p.k].liveCategory||"").localeCompare(D.items[b].p[p.k].liveCategory||"")||(D.items[a].p[p.k].liveName||a).localeCompare(D.items[b].p[p.k].liveName||b));
