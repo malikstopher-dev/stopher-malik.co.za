@@ -149,7 +149,7 @@ const TYPES = ["Delivery", "Transfer", "Waste/Breakage", "Staff use", "Owner use
 async function pageMoves() {
   const to = todaySA(), from = addDays(to, -7);
   show(`
-    ${S.admin ? `<div class="card bd"><button type="button" id="shared-intake">Receive or transfer with a reference</button> <small>Use the shared register for deliveries and transfers from ChatGPT or the website. Check it before entering a manual movement.</small></div><details class="card" id="addcard"><summary class="hd"><h2>Add a move</h2><span class="meta">delivery, transfer, waste, staff or owner use</span></summary><form class="bd form" id="add">
+    ${S.admin ? `<div class="card bd"><button type="button" id="shared-intake">Receive or transfer with a reference</button> <small>Check the shared register before entering a delivery or transfer manually.</small></div><details class="card" id="addcard"><summary class="hd"><h2>Add a move</h2><span class="meta">delivery, transfer, waste, staff or owner use</span></summary><form class="bd form" id="add">
       <label><span class="lbl">Day</span><input type="date" name="day" value="${to}" required></label>
       <label><span class="lbl">Type</span><select name="type">${TYPES.map((t) => `<option>${t}</option>`).join("")}</select></label>
       <label class="grow"><span class="lbl">Item</span><input name="item" list="items" required autocomplete="off" placeholder="Start typing the item name"><datalist id="items">${[...S.products.values()].filter((p) => p.active).map((p) => `<option value="${esc(p.name)}">`).join("")}</datalist></label>
@@ -178,7 +178,7 @@ async function pageMoves() {
   const draw = () => {
     const rs = shown();
     $("#mlist").innerHTML = rs.length ? `<div class="scroll"><table><thead><tr><th>Day</th><th>Type</th><th>Item</th><th>From</th><th>To</th><th class="n">Qty</th><th>Who / notes</th><th></th></tr></thead><tbody>${rs.map((m) => { const p = S.products.get(m.product_id);
-      return `<tr class="${m.void ? "void" : ""}"><td>${esc(nice(m.day))}</td><td>${esc(m.type)}</td><td>${esc(p ? p.name : m.product_id)}</td><td>${esc(placeName(m.from_place))}</td><td>${esc(placeName(m.to_place))}</td><td class="n">${esc(qty(p, m.qty))}</td><td><small>${esc([m.who, m.notes].filter(Boolean).join(" · "))}${m.void ? `<br><b>VOIDED</b> by ${esc(m.void_by)}: ${esc(m.void_reason)}` : ""}${m.source === "site" ? `<br><i>typed on the website by ${esc(m.created_by)}</i>` : ""}</small></td><td>${S.admin && !m.void ? `<button class="btn sm" data-void="${m.id}">Void</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="msg">No moves for these filters.</p>`;
+      return `<tr class="${m.void ? "void" : ""}"><td>${esc(nice(m.day))}</td><td>${esc(m.type)}</td><td>${esc(p ? p.name : m.product_id)}</td><td>${esc(placeName(m.from_place))}</td><td>${esc(placeName(m.to_place))}</td><td class="n">${esc(qty(p, m.qty))}</td><td><small>${esc(stockLabel([m.who, m.notes].filter(Boolean).join(" · ")))}${m.void ? `<br><b>VOIDED</b> by ${esc(m.void_by)}: ${esc(m.void_reason)}` : ""}${m.source === "site" ? `<br><i>Recorded by ${esc(stockLabel(m.created_by))}</i>` : ""}</small></td><td>${S.admin && !m.void ? `<button class="btn sm" data-void="${m.id}">Void</button>` : ""}</td></tr>`; }).join("")}</tbody></table></div>` : `<p class="msg">No moves for these filters.</p>`;
     document.querySelectorAll("[data-void]").forEach((b) => b.onclick = () => {
       const td = b.parentElement; td.innerHTML = `<form class="inline"><input placeholder="Why is it wrong?" required><button class="btn sm dark">Void</button></form>`;
       const f = td.querySelector("form"); f.querySelector("input").focus();
@@ -224,7 +224,7 @@ async function drawHistory() {
   $("#hist").innerHTML = imps.length ? `<div class="scroll"><table><thead><tr><th>Booked on day</th><th>Report</th><th class="n">Money</th><th class="n">Police comps</th><th>Status</th><th></th></tr></thead><tbody>${imps.map((i) => `
     <tr class="${i.status === "undone" ? "void" : ""}"><td>${esc(nice(i.business_day))}</td><td>${esc(i.file_name || "")}<br><small>from ${esc(niceTime(i.report_from))} to ${esc(niceTime(i.run_at))}${i.minus_import ? ` (earlier report #${i.minus_import} taken off)` : ""}</small></td>
     <td class="n">${i.till_total != null ? money(i.till_total) : ""}</td><td class="n">${i.comp_total ? money(i.comp_total) : ""}</td>
-    <td>${esc(i.status === "posted" ? "Booked" : i.status === "undone" ? "Undone" : "Not booked")} <small>${esc(i.created_by)}${i.notes ? " · " + esc(i.notes) : ""}</small></td>
+    <td>${esc(i.status === "posted" ? "Booked" : i.status === "undone" ? "Undone" : "Not booked")} <small>${esc(stockLabel(i.created_by))}${i.notes ? " · " + esc(stockLabel(i.notes)) : ""}</small></td>
     <td><button class="btn sm" data-lines="${i.id}">Lines</button>${S.admin && i.status === "posted" ? ` <button class="btn sm" data-undo="${i.id}">Undo</button>` : ""}${S.admin && i.status === "draft" ? ` <button class="btn sm" data-drop="${i.id}">Remove</button>` : ""}</td></tr>`).join("")}</tbody></table></div><div id="lines"></div>` : `<p class="msg">No till reports booked on the website yet.</p>`;
   document.querySelectorAll("[data-lines]").forEach((b) => b.onclick = () => showLines(+b.dataset.lines));
   document.querySelectorAll("[data-drop]").forEach((b) => b.onclick = async () => { await db.from("till_imports").delete().eq("id", +b.dataset.drop); drawHistory(); });
@@ -403,3 +403,5 @@ window.addEventListener('DOMContentLoaded',async()=>{
   show('<p class="msg">Could not load stock. Check your account and reload.</p>');
  }
 });
+
+function stockLabel(value) { return String(value ?? '').replace(/chat\s*gpt/gi, 'Stock office'); }
