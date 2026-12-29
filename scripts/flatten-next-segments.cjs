@@ -65,7 +65,7 @@ for (const page of ["planning", "live"]) {
 const stockConfig = path.join(outDir, "stock", "db", "config.js");
 if (fs.existsSync(stockConfig)) {
   const configText = fs.readFileSync(stockConfig, "utf8");
-  fs.writeFileSync(stockConfig, configText.replace("centre.js?v=22c", "centre.js?v=intake1"));
+  fs.writeFileSync(stockConfig, configText.replace("centre.js?v=22c", "centre.js?v=labels30"));
   const version = require("node:crypto").createHash("sha256")
     .update(fs.readFileSync(stockConfig)).digest("hex").slice(0, 12);
   for (const entry of ["index.html", "dashboard/index.html"]) {
