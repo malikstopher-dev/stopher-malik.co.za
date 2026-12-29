@@ -258,6 +258,26 @@ function applyRole(){
 function draw(){++requestID;$('nav').innerHTML=pages.map((s,i)=>`<button ${i==page?'aria-current="page"':''} onclick="go(${i})">${s}</button>`).join('');$('view').innerHTML=banner()+[home,plan,bars,finance,count,receipts,current][page]();renderStatus();if(page===6)lookupStock();if(page==2)barTable();if(page==4){countTable();currentCountLive();}if(page==3){compute();departmentLive();deliveryLive()}if(page==1)ingredients();applyRole();if(page===0)liveSummary()}
 const pending=sum(D.held.filter(r=>r[6]!='Booked'),r=>r[5]),totalBuy=sum(D.buy,r=>r[5]),diff=r=>r[7]<0?'Below':r[7]>0?'Above':'Match',counts=['Match','Below','Above'].map(t=>D.rec.filter(r=>diff(r)==t).length);
 let summaryToken=0,latestCountResult=null;
+let lastStockRevision='',pollingStock=false;
+async function refreshPostedStock(){
+ if(!ready||!account||!db||pollingStock||document.hidden||![0,3,4,6].includes(page)||flushing||Q.size||edit!==''||
+   document.activeElement?.matches('input,select,textarea,[contenteditable]'))return;
+ pollingStock=true;
+ try{
+  const startPage=page;
+  const rows=await Promise.all(['movements','counts','sales_lines','expenses'].map(t=>db.from(t).select('id').order('id',{ascending:false}).limit(1)));
+  if(rows.some(r=>r.error)||startPage!==page||flushing||Q.size||document.activeElement?.matches('input,select,textarea,[contenteditable]'))return;
+  const version=page+'|'+day+'|'+rows.map(r=>r.data[0]?.id).join('|');
+  if(lastStockRevision===version)return;
+  if(page===0)await liveSummary();
+  if(page===3)await deliveryLive();
+  if(page===4)await currentCountLive();
+  if(page===6)await lookupStock();
+  lastStockRevision=version;
+ }catch{lastStockRevision=''}finally{pollingStock=false}
+}
+setInterval(refreshPostedStock,30000);
+window.addEventListener('focus',refreshPostedStock);
  function countAdjustments(rows,place,ids){
   const by=new Map();
   for(const m of rows){
