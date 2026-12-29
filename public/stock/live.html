@@ -250,6 +250,16 @@ table.st tr.r.low td:first-child { border-left-color: var(--low); }
 table.st tr.r.check td:first-child { border-left-color: var(--ink); }
 table.st .dash { color: var(--soft); }
 table.st .pill { font-size: .68rem; letter-spacing: .03em; padding: 2px 8px; }
+.storeRecent{margin:16px 0;border:1px solid var(--line);border-top:4px solid var(--flame);padding:12px;background:var(--paper)}
+.storeQuick{width:100%;margin:6px 0 12px;table-layout:fixed}.storeQuick td,.storeQuick th{white-space:normal;overflow-wrap:anywhere;font-size:clamp(.75rem,2vw,.94rem);padding:6px 4px;text-align:right}.storeQuick td:first-child,.storeQuick th:first-child{width:34%;text-align:left}.storeRecent .bar{margin:0 0 10px}.storeRecent .sz{margin:6px 0 0;font-size:.83rem}
+.storeTools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:10px 0}
+.storeTools input,.storeTools select{width:auto;min-width:0;max-width:100%;padding:7px;font:inherit;font-size:.92rem}
+.storeList{max-height:295px;overflow:auto;border-block:1px solid var(--line)}
+.storeList th{position:sticky;top:0;background:var(--band);color:var(--ink);z-index:1;white-space:nowrap}
+.storeList td,.storeList th{padding:8px;font-size:.88rem}
+.storeList td:not(:first-child){white-space:nowrap}.storeList .needsCheck td{background:var(--low-bg)}
+.storeLink{text-align:left;color:var(--ink);text-decoration:underline;text-underline-offset:3px;font:inherit;font-weight:600;border:0;background:transparent;cursor:pointer;padding:0}
+@media(max-width:620px){.storeRecent{padding:8px}.storeRecent .seg{display:grid;grid-template-columns:1fr 1fr}.storeRecent .seg button{padding:8px 5px;font-size:.8rem}.storeList td:first-child{min-width:106px}.storeList td,.storeList th{font-size:.79rem;padding:7px 5px}.storeTools input{width:100%}}
 .cnote { font-size: .86rem; margin-top: 10px; padding: 8px 12px; border-left: 4px solid var(--ink); background: var(--band); }
 .shnote { color: var(--soft); font-size: .82rem; margin-top: 8px; }
 .sw.scroll { overflow: auto; max-height: calc(100vh - 40px); border: 1px solid var(--line); }
@@ -446,7 +456,129 @@ function stockTable(rows, grouped) {
   }
   return wrapT(t);
 }
+
+let storeView="counts", storeDay="", storeSearch="";
+function storeSections(){
+  const P=new Map(LV.storeRows.map(r=>[r.product_id,r]));
+  const show=(id,x)=>{
+    const p=P.get(id);
+    if(x==null)return "No count";
+    if(!p)return lNum(Number(x))+" units";
+    const u=p.unit, f=Number(p.units_per_pack)||({shot:30,glass:3,stick:20}[u]||null);
+    return lQty({ku:u,kp:f},Number(x));
+  };
+  const item=id=>(P.get(id)?.name||id);
+  const ms=LV.storeMoves||[], cs=LV.storeCounts;
+  const opening=cs.find(c=>/STORE-AM\b/.test(c.notes||""))?.day;
+  const day=x=>dayName(x,false);
+  const section=(key,label,columns,rows,note)=>({key,label,columns,rows,note});
+  const display=(d,code,cells,extra={})=>({d,code,cells,...extra});
+  const changes=ms.filter(m=>m.type==="Correction in"||m.type==="Correction out");
+  const counted=cs.map(c=>{
+    const id=c.product_id;
+    const fixes=changes.filter(m=>m.product_id===id&&m.day===c.day);
+    const diff=fixes.reduce((s,m)=>s+(m.to_place==="storeroom"?1:-1)*Number(m.qty),0);
+    const warning=id==="TEQ-10" && Number(c.id)===1971;
+    return display(c.day,id,[item(id),show(id,c.qty),P.has(id)?show(id,P.get(id).balance):"No ledger",day(c.day),warning?"Check location":fixes.length?(diff>0?"+":"")+show(id,diff):"None",id],{warn:warning||fixes.length>0});
+  });
+  const delivered=ms.filter(m=>m.type==="Delivery"&&m.to_place==="storeroom").map(m=>{
+    const n=m.notes||"", ultra=n.match(/(?:2#|1#)(\d{6})/);
+    const ref=ultra?"Ultra "+ultra[1]:n.split(/[;|]/)[0].slice(0,65);
+    return display(m.day,m.product_id,[item(m.product_id),show(m.product_id,m.qty),ref,day(m.day),m.id],{warn:/not matched on slip/i.test(n)});
+  });
+  const photos=(LV.storeFiles||[]).map(f=>display(f.receipt_day,"",[f.receipt_ref,f.amount_zar!=null&&Number(f.amount_zar)>0?R(Number(f.amount_zar)):"Attachment",day(f.receipt_day),f.label],{photo:f}));
+  const compare=[];
+  if(opening&&LV.storeMoves){
+    const base=new Map(cs.filter(c=>c.day===opening&&/STORE-AM\b/.test(c.notes||"")).map(c=>[c.product_id,c]));
+    const changesById=new Map();
+    for(const m of ms){
+      if(m.day<opening)continue;
+      const k=m.product_id, o=changesById.get(k)||{received:0,other:0,fix:0};
+      const sign=m.to_place==="storeroom"?1:-1;
+      if(m.type==="Delivery")o.received+=sign*Number(m.qty);
+      else if(m.type.startsWith("Correction")){
+        if(m.day!==opening||!base.has(k))o.fix+=sign*Number(m.qty);
+      }else o.other+=sign*Number(m.qty);
+      changesById.set(k,o);
+    }
+    for(const s of LV.storeSales||[]){
+      if(s.day<opening)continue;
+      const o=changesById.get(s.product_id)||{received:0,other:0,fix:0};
+      o.other-=Number(s.qty);changesById.set(s.product_id,o);
+    }
+    for(const id of new Set([...base.keys(),...changesById.keys()])){
+      const c=base.get(id),o=changesById.get(id)||{received:0,other:0,fix:0};
+      const before=c&&c.qty!=null?Number(c.qty)+o.received+o.other:null;
+      const bal=P.get(id)?.balance, drift=before!=null&&bal!=null&&Math.abs(before+o.fix-Number(bal))>.001;
+      const status=bal==null?"No ledger":drift?"Check balance":o.fix?"Adjusted":before==null?"No opening count":"Matches";
+      compare.push(display(opening,id,[item(id),show(id,c?.qty),show(id,o.received),show(id,o.other),before==null?"Unknown":show(id,before),show(id,o.fix),bal==null?"Unavailable":show(id,bal),status],{warn:!!o.fix||drift}));
+    }
+    compare.sort((a,b)=>Number(b.warn)-Number(a.warn)||a.cells[0].localeCompare(b.cells[0]));
+  }
+  return [
+    section("counts","Recent counts",["Item","Counted","Live now","Date","Day adjustment","Code"],counted,"Counts are physical checks. Live now includes later entries. Day adjustment shows corrections already applied."),
+    section("received","Received stock",["Item","Received","Slip or reference","Date","Entry"],delivered,LV.storeMoves?"Posted supplier deliveries to Main Storeroom. Transfers and corrections are excluded. Highlighted lines need a slip check.":"Delivery history unavailable. Refresh to retry."),
+    section("slips","Supplier slips",["Open slip","Total","Date","Description"],photos,LV.storeFiles?"Uploaded supplier files for all departments. Tap a reference to view its photo. Extra pages are separate from totals. A slip alone does not change stock.":"Slip files unavailable. See Receive & transfer for new tickets."),
+    section("check","Balance check",["Item","Opening","Received","Net moves","Expected","Adjustment","Live now","Result"],compare,opening&&LV.storeMoves?"From the "+day(opening)+" opening count. Expected includes receipts, transfers and other recorded use. Live now includes later count adjustments. Missing opening counts are left unknown.":"No verified morning count and movement history available together.")
+  ];
+}
+function storePanel(box){
+  const views=storeSections(), s=views.find(v=>v.key===storeView)||views[0];
+  const root=el("section","storeRecent"),title=el("div","bar");
+  title.append(el("h2",null,"Main Storeroom"));
+  title.append(xlButton("Store Excel",()=>["Boma Main Storeroom "+fileDay()+".xlsx",views.filter(v=>v.rows.length).map(v=>({name:v.label,title:v.label,sub:v.note,cols:v.columns.map((h,i)=>({h,w:i===0?34:h==="Description"?64:22})),rows:v.rows.map(r=>r.cells)}))]));
+  const tab=el("div","seg");
+  for(const v of views){
+    const b=el("button",null,v.label); b.type="button";b.setAttribute("aria-pressed",String(v===s));
+    b.onclick=()=>{storeView=v.key;storeDay="";storeSearch="";render()};tab.append(b);
+  }
+  root.append(title);
+  const quick=el("table","storeQuick");
+  head(quick,[["Live ledger"],["Store"],["Main Bar"],["Bus Bar"]]);
+  const body=quick.createTBody();
+  for(const id of ["TEQ-10","BRA-04","GIN-33"]){
+    const name=LV.nameMap.get(id),it=D.items[name]; if(!it) continue;
+    const row=body.insertRow(),b=el("button","storeLink",it.p[LPLACE.storeroom]?.liveName||name);
+    b.type="button";b.onclick=()=>showItem(name);cell(row,b);
+    for(const location of ["storeroom","main","bus"]){
+      const v=it.p[LPLACE[location]];cell(row,v?.liveId===id?v.q:"No entry");
+    }
+  }
+  if(body.rows.length)root.append(quick);
+  root.append(tab);
+  const bar=el("div","storeTools");
+  const dates=[...new Set(s.rows.map(r=>r.d))].sort().reverse();
+  const chosen=storeDay==="all"?"all":dates.includes(storeDay)?storeDay:(s.key==="counts"?dates[0]:"all");
+  if(s.key!=="check"){
+    const date=select("storeDate",[["all","All recent dates"],...dates.map(d=>[d,dayName(d,false)+" ("+s.rows.filter(r=>r.d===d).length+")"])],chosen,v=>{storeDay=v;render()});
+    date.setAttribute("aria-label","Filter by date");bar.append(date);
+  }
+  const q=el("input"); q.type="search";q.placeholder="Find product or invoice";q.value=storeSearch;q.setAttribute("aria-label",q.placeholder);
+  const tally=el("b","sz");bar.append(q,tally);root.append(bar);
+  const view=el("div","storeList"); root.append(view,el("div","sz",s.note));box.append(root);
+  function paint(){
+    const words=stockSearchKey(storeSearch.trim()).split(/\s+/);
+    const rows=s.rows.filter(r=>(chosen==="all"||r.d===chosen)&&words.every(w=>stockSearchKey(r.cells.join(" ")+" "+r.code).includes(w)));
+    view.replaceChildren();view.scrollTop=0;tally.textContent=rows.length+" lines";
+    if(!rows.length){view.append(el("div","empty","No matching rows."));return;}
+    const t=el("table");head(t,s.columns.map(h=>[h]));const tb=t.createTBody();
+    for(const r of rows){
+      const tr=tb.insertRow();if(r.warn)tr.className="needsCheck";
+      r.cells.forEach((x,i)=>{
+        if(i===0&&(r.photo||LV.nameMap.has(r.code))){
+          const b=el("button","storeLink",x);b.type="button";
+          b.onclick=()=>r.photo?openPhoto({id:liveSlipPrefix+r.photo.id,day:r.d,cap:r.photo.label}):showItem(LV.nameMap.get(r.code));
+          cell(tr,b);
+        }else cell(tr,x);
+      });
+    }
+    view.append(t);
+  }
+  q.oninput=()=>{storeSearch=q.value;paint()};paint();
+}
+
 function vOverview(box) {
+  if(LV.current && (S.place==="ALL"||S.place===LPLACE.storeroom)) storePanel(box);
   if(!LV.current) box.append(el("div","cnote","Saved historical figures only until the live ledger loads. Do not use this snapshot as today’s count.")); else box.append(el("div","cnote","Ledger refreshed "+LV.asof+" SAST. "+(LV.lastSale?"Latest sales deduction on "+dayName(LV.lastSale,false)+".":"Sales deduction date unavailable.")+" Check later sales before using these balances. Search by name or code to see all locations.")); const tiles = el("div", "tiles"); box.append(tiles);
   [{k: "ALL", name: "All places"}].concat(PLACES.map(k => ({k, name: k}))).forEach(p => {
     const c = counts(p.k);
@@ -455,14 +587,15 @@ function vOverview(box) {
     const n = el("div", "nums");
     if (c.out) n.append(el("span", "pill out", c.out + " out"));
     if (c.low) n.append(el("span", "pill low", c.low + " low"));
+    if (c.nc) n.append(el("span","pill nc",c.nc+" uncounted"));
     if (c.check) n.append(el("span", "pill check", c.check + " check"));
-    if (!c.out && !c.low && !c.check) n.append(el("span", "ok", "Nothing to flag"));
+    if (!c.out && !c.low && !c.check && !c.nc) n.append(el("span", "ok", "Nothing to flag"));
     b.append(n); b.onclick = () => { S.place = p.k; render(); }; tiles.append(b);
   });
   const bar = el("div", "bar"); box.append(bar);
   bar.append(el("h2", null, (S.show === "attn" ? "Needs attention today" : "All stock") + (S.place === "ALL" ? "" : " · " + S.place)));
   const seg = el("div", "seg");
-  [["attn", "Out & running low"], ["all", "All stock"]].forEach(([k, t]) => { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(S.show === k)); b.onclick = () => { S.show = k; render(); }; seg.append(b); });
+  [["attn", "Low stock & checks"], ["all", "All stock"]].forEach(([k, t]) => { const b = el("button", null, t); b.type = "button"; b.setAttribute("aria-pressed", String(S.show === k)); b.onclick = () => { S.show = k; render(); }; seg.append(b); });
   bar.append(seg);
   bar.append(xlButton("Download Excel", xlFull));
   const ps = S.place === "ALL" ? D.places : D.places.filter(p => p.k === S.place);
@@ -473,10 +606,10 @@ function vOverview(box) {
       const flag = rows.filter(r => ["out", "low", "check"].includes(r.v.st)).sort((a, b) => ORDER[a.v.st] - ORDER[b.v.st] || a.name.localeCompare(b.name));
       box.append(flag.length ? stockTable(flag, false) : el("div", "empty", "Nothing out of stock or running low."));
       for (const [sts, txt] of [[["nc"], " not counted at the stock take (book figure shown, please count)"], [["nf"], " not found at the stock take (still checking)"], [["blank", "none"], " counted 0 (dash or blank on the sheet) and nothing booked since"]]) {
-        const grp = rows.filter(r => sts.includes(r.v.st));
+        const grp = rows.filter(r => sts.includes(r.v.st) && (!LV.current||!r.v.oldCode));
         if (!grp.length) continue;
         const det = el("details"); det.style.marginTop = "8px";
-        det.append(el("summary", "sz", grp.length + " item" + (grp.length > 1 ? "s" : "") + txt));
+        det.append(el("summary", "sz", grp.length + " item" + (grp.length > 1 ? "s" : "") + (LV.current&&sts.includes("none")?" with no current balance":txt)));
         det.append(stockTable(grp, false)); box.append(det);
       }
     } else box.append(stockTable(rows, true));
@@ -1817,7 +1950,7 @@ function xlSlips() {
   return {name: "Slips", title: "Slips", cols: [{h: "Date", w: 12, t: "d"}, {h: "Shop", w: 22}, {h: "Slip", w: 16}, {h: "Item", w: 40}, {h: "Qty", t: "n"}, {h: "Price each", t: "r", w: 12}, {h: "Amount", t: "r", w: 12}, {h: "Slip total", t: "r", w: 12}], rows};
 }
 function xlFull() {
-  if (D.bossXlsx) return ["Boma Stock Sheet for Boss " + fileDay() + ".xlsx", b64Blob(D.bossXlsx)];
+  if (!LV.current && D.bossXlsx) return ["Boma Stock Sheet for Boss " + fileDay() + ".xlsx", b64Blob(D.bossXlsx)];
   const sh = [xlSummary(), xlAttention()].concat(D.places.map(p => xlPlace(p, false))).concat([xlMoves(D.moves), xlSales(), xlExpenses(), xlSlips()]).concat(D.equip && D.equip.sections ? [xlEquip()] : []).concat(D.bookings && D.bookings.events && D.bookings.events.length ? xlBookings() : []);
   return ["Boma Stock Report " + fileDay() + ".xlsx", sh];
 }
@@ -1977,7 +2110,7 @@ function render() {
   }
   document.querySelectorAll("#menu a").forEach(a => { if (a.dataset.v === S.view) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const f = $("#foot"); f.textContent = "";
-  if (S.view === "overview") {
+  if (S.view === "overview" && !LV.current) {
     f.append(el("div", null, "Running low in the storeroom and Back Stock: less than 1 full bottle, 1 packet of cigarettes or 6 units. At the bars: less than 10 tots, 2 glasses of wine, 1 packet of cigarettes or 4 units. Kitchen and Braai Box: less than 1 kg or litre, or 2 packs or units. Kegs: the last keg. Anywhere: less than 3 days left at the pace it went out over the last week."));
     f.append(el("div", null, "Check: the records show less than zero. Count it and correct the records."));
   }
@@ -2142,6 +2275,8 @@ async function liveLink() {
     for(const s of sales)slSeen.add(s.id);
     for(const e of ex)exSeen.add(e.id);
     Object.assign(D.live,{mv:[...seen],mvv:[...voidSeen],sl:[...slSeen],ex:[...exSeen]});
+    LV.storeMoves=mv.filter(m=>!m.void&&(m.from_place==="storeroom"||m.to_place==="storeroom")).reverse();
+    LV.storeSales=sl.filter(m=>m.place_id==="storeroom");
     LV.n = n; LV.ok = true;
     note(n ? "plus " + n + " newer line" + (n === 1 ? "" : "s") + " from the stock database (live)" : "live with the stock database");
     if (n) { const y = window.scrollY; render(); window.scrollTo(0, y); }
@@ -2157,13 +2292,15 @@ async function syncCurrentStock() {
   try{
     const {data:auth}=await SB.auth.getSession();
     if(!auth?.session){note(D.updated+" · Historical snapshot only; sign in for live stock");return}
-    const [live,countsData,period,history,periods,lastSale]=await Promise.all([
+    const [live,countsData,period,history,periods,lastSale,files,amCounts]=await Promise.all([
       lAll(()=>SB.from("stock_now").select("place_id,product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance,on_sheet").order("place_id").order("product_id")),
       lAll(()=>SB.from("counts").select("id,day,place_id,product_id,qty").order("day").order("id")),
       SB.from("current_period").select("starts"),
       SB.from("openings").select("period_id,product_id,qty").eq("place_id","back"),
       SB.from("periods").select("id,starts"),
-      SB.from("sales_lines").select("day").eq("deducted",true).order("day",{ascending:false}).limit(1).then(r=>r.error?null:r.data?.[0]?.day,()=>null)
+      SB.from("sales_lines").select("day").eq("deducted",true).order("day",{ascending:false}).limit(1).then(r=>r.error?null:r.data?.[0]?.day,()=>null),
+      SB.from("boma_slip_files").select("id,receipt_day,receipt_ref,label,amount_zar").order("receipt_day",{ascending:false}).order("id").limit(150).then(r=>r.error?null:r.data,()=>null),
+      SB.from("counts").select("id").eq("place_id","storeroom").like("notes","%STORE-AM%").order("day",{ascending:false}).limit(1000).then(r=>r.error?[]:r.data,()=>[])
     ]);
     LV.lastSale=lastSale;
     const fields=["opening","qty_in","sold","qty_out","balance"];
@@ -2202,9 +2339,12 @@ async function syncCurrentStock() {
       // Legacy aliases remain distinct records; do not display a duplicate zero as a verified shortage of the positive variant.
       const aliases={"GIN-10":"TEQ-10","WIN-39":"WIN-24"},other=aliases[r.product_id]&&byLocation.get(r.place_id+"|"+aliases[r.product_id]);
       delete v.w;
-      v.oldCode=Boolean(other);
+      v.oldCode=Boolean(aliases[r.product_id]);
+      if(v.oldCode&&balance===0)v.st="none";
+      if(!v.oldCode&&balance===0&&r.on_sheet&&!v.liveCount){v.st="nc";v.w="No physical count recorded. Check before ordering.";}
+      if(balance<0)v.w="Negative ledger balance. Check incoming stock and transfers.";
       if(other){
-        if(balance===0)v.st="check";
+        if(balance===0)v.st="none";
         v.w="Old code. "+pk+" balance for "+other.name+" ("+other.product_id+") is "+lQty(D.items[nameMap.get(other.product_id)],Number(other.balance))+". Counts are separate.";
       }
       delete v.cl;delete v.cd;pl.liveItems.push(name);
@@ -2212,6 +2352,10 @@ async function syncCurrentStock() {
     for(const p of D.places)p.liveItems.sort((a,b)=>(D.items[a].p[p.k].liveCategory||"").localeCompare(D.items[b].p[p.k].liveCategory||"")||(D.items[a].p[p.k].liveName||a).localeCompare(D.items[b].p[p.k].liveName||b));
     // Maintain Back Stock's corrected historical openings separately.
     if(!history.error&&!periods.error&&D.ext?.periods){const perById=new Map((periods.data||[]).map(p=>[p.id,p.starts])),perByDate=new Map(D.ext.periods.map(p=>[p.day,p]));for(const r of history.data||[]){const date=perById.get(r.period_id),per=perByDate.get(date),name=nameMap.get(r.product_id);if(!per||date<"2026-12-07"||!name||r.qty==null||!Number.isFinite(Number(r.qty)))continue;const back=per.op[LPLACE.back]||(per.op[LPLACE.back]={});back[name]=Number(r.qty);}}
+    const openingIDs=new Set((amCounts||[]).map(r=>r.id));
+    LV.storeCounts=countsData.filter(c=>c.place_id==="storeroom"&&c.day>=period.data[0].starts).reverse().map(c=>({...c,notes:openingIDs.has(c.id)?"STORE-AM":""}));
+    LV.storeRows=live.filter(r=>r.place_id==="storeroom");
+    LV.nameMap=nameMap; LV.storeFiles=files;
     LV.current=true;LV.start=String(period.data[0].starts).slice(0,10);LV.asof=new Date().toLocaleString("en-ZA",{timeZone:"Africa/Johannesburg",day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
     const y=window.scrollY;render();note("The Boma Cafe Sandton · Live stock database · "+LV.asof+" SAST · "+live.length+" ledger rows");window.scrollTo(0,y);
   }catch(e){LV.current=false;note(D.updated+" · Current balances unavailable; historical snapshot only");}
@@ -2231,8 +2375,14 @@ async function checkLatest(first=false){
   const voided=await SB.from('movements').select('void_at').eq('void',true).order('void_at',{ascending:false,nullsFirst:false}).limit(1);
   const ok=![...stamps,voided].some(r=>r.error);
   const stamp=JSON.stringify([...stamps.map(r=>r.data?.[0]?.id),voided.data?.[0]?.void_at,new Date(Date.now()+7200000).toISOString().slice(0,10)]);
-  if(!first&&ok&&lastStamp===stamp&&LV.current)return;
-  LV.ok=false;
+  if(!first&&ok&&lastStamp===stamp&&LV.current){
+    if(S.view==="overview"&&storeView==="slips"){
+      const files=await SB.from("boma_slip_files").select("id,receipt_day,receipt_ref,label,amount_zar").order("receipt_day",{ascending:false}).order("id").limit(150);
+      if(!files.error&&JSON.stringify(files.data)!==JSON.stringify(LV.storeFiles)){LV.storeFiles=files.data;liveSlipState="new";render();}
+    }
+    return;
+  }
+  LV.ok=false;LV.storeMoves=null;LV.storeSales=null;
   await liveLink();await syncCurrentStock();
   if(ok&&LV.current&&LV.ok)lastStamp=stamp;
  }catch{document.querySelector('#upd').textContent='Refresh failed. Check your connection before using these balances.'}
