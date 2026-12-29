@@ -479,30 +479,39 @@ function storeSections(){
     const fixes=changes.filter(m=>m.product_id===id&&m.day===c.day);
     const diff=fixes.reduce((s,m)=>s+(m.to_place==="storeroom"?1:-1)*Number(m.qty),0);
     const warning=id==="TEQ-10" && Number(c.id)===1971;
-    return display(c.day,id,[item(id),show(id,c.qty),P.has(id)?show(id,P.get(id).balance):"No ledger",day(c.day),warning?"Check location":fixes.length?(diff>0?"+":"")+show(id,diff):"None",id],{warn:warning||fixes.length>0});
+    return display(c.day,id,[item(id),warning?"Disputed":show(id,c.qty),P.has(id)?show(id,P.get(id).balance):"No ledger",day(c.day),warning?"Check location":fixes.length?(diff>0?"+":"")+show(id,diff):"None",id],{warn:warning||fixes.length>0});
   });
   const delivered=ms.filter(m=>m.type==="Delivery"&&m.to_place==="storeroom").map(m=>{
     const n=m.notes||"", ultra=n.match(/(?:2#|1#)(\d{6})/);
-    const ref=ultra?"Ultra "+ultra[1]:n.split(/[;|]/)[0].slice(0,65);
+    const ref=/not matched on slip/i.test(n)?"Unmatched · check invoice":ultra?"Ultra "+ultra[1]:n.split(/[;|]/)[0].slice(0,65);
     return display(m.day,m.product_id,[item(m.product_id),show(m.product_id,m.qty),ref,day(m.day),m.id],{warn:/not matched on slip/i.test(n)});
   });
   const photos=(LV.storeFiles||[]).map(f=>display(f.receipt_day,"",[f.receipt_ref,f.amount_zar!=null&&Number(f.amount_zar)>0?R(Number(f.amount_zar)):"Attachment",day(f.receipt_day),f.label],{photo:f}));
   const compare=[];
   if(opening&&LV.storeMoves){
-    const base=new Map(cs.filter(c=>c.day===opening&&/STORE-AM\b/.test(c.notes||"")).map(c=>[c.product_id,c]));
+    // Partial counts never reset items omitted from a later morning round.
+    const base=new Map();
+    for(const c of cs){
+      if(c.qty==null||!/STORE-AM\b/.test(c.notes||""))continue;
+      const prior=base.get(c.product_id);
+      if(!prior||c.day>prior.day||(c.day===prior.day&&Number(c.id)>Number(prior.id)))base.set(c.product_id,c);
+    }
+    const startFor=id=>base.get(id)?.day||opening;
     const changesById=new Map();
     for(const m of ms){
-      if(m.day<opening)continue;
+      if(m.day<startFor(m.product_id))continue;
       const k=m.product_id, o=changesById.get(k)||{received:0,other:0,fix:0};
       const sign=m.to_place==="storeroom"?1:-1;
       if(m.type==="Delivery")o.received+=sign*Number(m.qty);
       else if(m.type.startsWith("Correction")){
-        if(m.day!==opening||!base.has(k))o.fix+=sign*Number(m.qty);
+        // Opening adjustments are already part of the physical count.
+        const atOpen=m.day===base.get(k)?.day && (/STORE-AM\b|physical morning count|morning physical count|physical count confirmed/i.test(m.notes||"") || m.created_at===base.get(k)?.created_at&&!!m.created_at);
+        if(!atOpen)o.fix+=sign*Number(m.qty);
       }else o.other+=sign*Number(m.qty);
       changesById.set(k,o);
     }
     for(const s of LV.storeSales||[]){
-      if(s.day<opening)continue;
+      if(s.day<startFor(s.product_id))continue;
       const o=changesById.get(s.product_id)||{received:0,other:0,fix:0};
       o.other-=Number(s.qty);changesById.set(s.product_id,o);
     }
@@ -510,16 +519,19 @@ function storeSections(){
       const c=base.get(id),o=changesById.get(id)||{received:0,other:0,fix:0};
       const before=c&&c.qty!=null?Number(c.qty)+o.received+o.other:null;
       const bal=P.get(id)?.balance, drift=before!=null&&bal!=null&&Math.abs(before+o.fix-Number(bal))>.001;
-      const status=bal==null?"No ledger":drift?"Check balance":o.fix?"Adjusted":before==null?"No opening count":"Matches";
-      compare.push(display(opening,id,[item(id),show(id,c?.qty),show(id,o.received),show(id,o.other),before==null?"Unknown":show(id,before),show(id,o.fix),bal==null?"Unavailable":show(id,bal),status],{warn:!!o.fix||drift}));
+      const status=bal==null?"No ledger":drift?"Check balance":before==null?(o.fix?"Adjusted, no opening":"No opening count"):o.fix?"Count adjustment":"Ledger agrees";
+      const latest=cs.find(row=>row.product_id===id&&row.qty!=null);
+      const disputed=latest?.id==1971&&id==="TEQ-10";
+      const actual=disputed?"Location disputed":latest?show(id,latest.qty)+" · "+day(latest.day):"No count";
+      compare.push(display(startFor(id),id,[item(id),before==null?"Unknown":show(id,before),bal==null?"Unavailable":show(id,bal),actual,disputed?"Check location":status,c?day(c.day):"Unknown",show(id,c?.qty),show(id,o.received),show(id,o.other),show(id,o.fix)],{warn:!!o.fix||drift||disputed}));
     }
     compare.sort((a,b)=>Number(b.warn)-Number(a.warn)||a.cells[0].localeCompare(b.cells[0]));
   }
   return [
-    section("counts","Recent counts",["Item","Counted","Live now","Date","Day adjustment","Code"],counted,"Counts are physical checks. Live now includes later entries. Day adjustment shows corrections already applied."),
+    section("counts","Recent counts",["Item","Counted","Ledger","Count date","Day adjustment","Code"],counted,"The date belongs to each count. The ledger includes later entries. Highlighted rows have a correction or a disputed location."),
     section("received","Received stock",["Item","Received","Slip or reference","Date","Entry"],delivered,LV.storeMoves?"Posted supplier deliveries to Main Storeroom. Transfers and corrections are excluded. Highlighted lines need a slip check.":"Delivery history unavailable. Refresh to retry."),
     section("slips","Supplier slips",["Open slip","Total","Date","Description"],photos,LV.storeFiles?"Uploaded supplier files for all departments. Tap a reference to view its photo. Extra pages are separate from totals. A slip alone does not change stock.":"Slip files unavailable. See Receive & transfer for new tickets."),
-    section("check","Balance check",["Item","Opening","Received","Net moves","Expected","Adjustment","Live now","Result"],compare,opening&&LV.storeMoves?"From the "+day(opening)+" opening count. Expected includes receipts, transfers and other recorded use. Live now includes later count adjustments. Missing opening counts are left unknown.":"No verified morning count and movement history available together.")
+    section("check","Balance check",["Item","Expected","Ledger","Last count","Result","Start date","Opening","Received","Net moves","Adjustment"],compare,opening&&LV.storeMoves?"Each item starts from its own most recent morning count. Expected includes posted deliveries and net movements. The ledger also includes corrections. Agreement checks the arithmetic only. If no opening exists, activity is listed from "+day(opening)+".":"No verified morning count and movement history available together.")
   ];
 }
 function storePanel(box){
@@ -541,16 +553,19 @@ function storePanel(box){
     const row=body.insertRow(),b=el("button","storeLink",it.p[LPLACE.storeroom]?.liveName||name);
     b.type="button";b.onclick=()=>showItem(name);cell(row,b);
     for(const location of ["storeroom","main","bus"]){
-      const v=it.p[LPLACE[location]];cell(row,v?.liveId===id?v.q:"No entry");
+      const v=it.p[LPLACE[location]];
+      const amount=cell(row,v?.liveId===id?v.q:"No entry");
+      if(id==="TEQ-10"&&location!=="bus"&&it.p[LPLACE.storeroom]?.liveCount?.startsWith("Location disputed"))amount.append(el("div","sz","Disputed"));
     }
   }
   if(body.rows.length)root.append(quick);
+  if(body.rows.length)root.append(el("div","sz","These are recorded balances. Last sales deduction "+(LV.lastSale?dayName(LV.lastSale,false):"unknown")+"."));
   root.append(tab);
   const bar=el("div","storeTools");
   const dates=[...new Set(s.rows.map(r=>r.d))].sort().reverse();
-  const chosen=storeDay==="all"?"all":dates.includes(storeDay)?storeDay:(s.key==="counts"?dates[0]:"all");
+  const chosen=storeDay==="all"?"all":dates.includes(storeDay)?storeDay:(s.key==="counts"?"latest":"all");
   if(s.key!=="check"){
-    const date=select("storeDate",[["all","All recent dates"],...dates.map(d=>[d,dayName(d,false)+" ("+s.rows.filter(r=>r.d===d).length+")"])],chosen,v=>{storeDay=v;render()});
+    const date=select("storeDate",[...(s.key==="counts"?[["latest","Latest for each item"]]:[]),["all","All recent dates"],...dates.map(d=>[d,dayName(d,false)+" ("+s.rows.filter(r=>r.d===d).length+")"])],chosen,v=>{storeDay=v;render()});
     date.setAttribute("aria-label","Filter by date");bar.append(date);
   }
   const q=el("input"); q.type="search";q.placeholder="Find product or invoice";q.value=storeSearch;q.setAttribute("aria-label",q.placeholder);
@@ -558,7 +573,13 @@ function storePanel(box){
   const view=el("div","storeList"); root.append(view,el("div","sz",s.note));box.append(root);
   function paint(){
     const words=stockSearchKey(storeSearch.trim()).split(/\s+/);
-    const rows=s.rows.filter(r=>(chosen==="all"||r.d===chosen)&&words.every(w=>stockSearchKey(r.cells.join(" ")+" "+r.code).includes(w)));
+    const listed=new Set();
+    const rows=s.rows.filter(r=>{
+      if(chosen==="latest"){
+        if(listed.has(r.code))return false;
+        listed.add(r.code);
+      }
+      return (chosen==="all"||chosen==="latest"||r.d===chosen)&&words.every(w=>stockSearchKey(r.cells.join(" ")+" "+r.code).includes(w))});
     view.replaceChildren();view.scrollTop=0;tally.textContent=rows.length+" lines";
     if(!rows.length){view.append(el("div","empty","No matching rows."));return;}
     const t=el("table");head(t,s.columns.map(h=>[h]));const tb=t.createTBody();
@@ -1870,7 +1891,7 @@ const XL = (() => {
   return {book};
 })();
 
-const fileDay = () => D.today;
+const fileDay = () => LV.current ? new Date(Date.now()+7200000).toISOString().slice(0,10) : D.today;
 function b64Blob(b64) {
   const bin = atob(b64); const u = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
@@ -2294,7 +2315,7 @@ async function syncCurrentStock() {
     if(!auth?.session){note(D.updated+" · Historical snapshot only; sign in for live stock");return}
     const [live,countsData,period,history,periods,lastSale,files,amCounts]=await Promise.all([
       lAll(()=>SB.from("stock_now").select("place_id,product_id,name,unit,units_per_pack,category,cost,sell,low_level,opening,qty_in,qty_out,sold,balance,on_sheet").order("place_id").order("product_id")),
-      lAll(()=>SB.from("counts").select("id,day,place_id,product_id,qty").order("day").order("id")),
+      lAll(()=>SB.from("counts").select("id,day,place_id,product_id,qty,created_at").order("day").order("id")),
       SB.from("current_period").select("starts"),
       SB.from("openings").select("period_id,product_id,qty").eq("place_id","back"),
       SB.from("periods").select("id,starts"),
@@ -2331,7 +2352,7 @@ async function syncCurrentStock() {
       v.n=fields.map(k=>Number(r[k]));const [op,inc,sold,out,balance]=v.n;
       v.liveId=r.product_id;v.liveName=r.name;v.liveCategory=r.category||it.c;v.liveCount="";
       const c=countByKey.get(r.place_id+"|"+r.product_id);
-      if(c&&c.qty!=null&&Number.isFinite(Number(c.qty)))v.liveCount=lQty(it,Number(c.qty))+" · "+dayName(c.day,false);
+      if(c&&c.qty!=null&&Number.isFinite(Number(c.qty)))v.liveCount=(c.id==1971&&r.product_id==="TEQ-10"?"Location disputed":lQty(it,Number(c.qty)))+" · "+dayName(c.day,false);
       v.o=lQty(it,op);v.i=lQty(it,inc);v.so=lQty(it,sold);v.ot=lQty(it,out);v.x=lQty(it,sold+out);v.q=lQty(it,balance);
       v.v=balance>0&&it.pc!=null?Math.round(balance*it.pc*100)/100:null;v.d=null;v.pu=0;
       const level=r.low_level!=null?Number(r.low_level):(r.unit==="shot"?(r.place_id==="storeroom"||r.place_id==="back"?(it.kp||30):10):r.unit==="glass"?(r.place_id==="storeroom"||r.place_id==="back"?3:2):r.unit==="stick"?20:r.unit==="each"?(r.place_id==="storeroom"||r.place_id==="back"?6:4):1);
