@@ -112,7 +112,7 @@ function route(){
  by('screen').replaceChildren();if(needs)return;
  const frame=document.createElement('iframe');frame.title=label;
  const inner=section==='staff'?staffPage(hash):aliases[hash]===section&&hash;
- frame.src=url+'?workspace=20261230counts3'+(inner?'#'+inner:'');
+ frame.src=url+'?workspace=20261230papers1'+(inner?'#'+inner:'');
  by('screen').append(frame);
 }
 window.stockSection=(w)=>{

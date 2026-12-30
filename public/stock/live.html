@@ -178,6 +178,35 @@ a.btn:not([href]) { opacity: .35; pointer-events: none; }
 .xlrow { display: flex; gap: 8px; flex-wrap: wrap; }
 .xlmsg:empty { display: none; }
 .addw { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+.paperLinks{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0}
+.paperPanel{margin:auto;width:min(1080px,96vw);max-height:90vh;padding:16px;color:var(--ink);background:var(--paper);border:1px solid #777;border-radius:8px;overflow:auto}
+.paperPanel::backdrop{background:#1119}
+.paperPanel .paperLinks{justify-content:space-between}
+.paperPanel .filters{flex-wrap:wrap}
+.paperPanel .filters input,.paperPanel .filters select{max-width:220px}
+.paperPanel button:disabled{opacity:.5;cursor:default}
+.paperPreview{overflow:auto;max-height:54vh}
+.paperPreview table{min-width:750px}
+.stockPaper h1{font-size:19px;margin-top:12px}
+.stockPaper p{font:13px/1.4 Arial,sans-serif;margin:9px 0}
+.stockPaper td,.stockPaper th{font:13px Arial,sans-serif;white-space:normal;overflow-wrap:anywhere;border-bottom:1px solid #bbb;padding:5px;text-align:left}
+.stockPaper th{font-weight:bold}
+.stockPaper tr{break-inside:avoid}
+@media print{
+ .paperPanel,.paperPanel::backdrop{display:none!important;background:transparent}
+ #printSheet.stockPaper table{table-layout:fixed;font-size:9pt}
+ #printSheet.stockPaper th,#printSheet.stockPaper td{font-size:8pt;padding:4px 2px;white-space:normal;overflow-wrap:anywhere;color:#111}
+ #printSheet.stockPaper th:nth-child(1){width:10%}
+ #printSheet.stockPaper th:nth-child(2){width:11%}
+ #printSheet.stockPaper th:nth-child(3){width:14%}
+ #printSheet.stockPaper th:nth-child(4){width:21%}
+ #printSheet.stockPaper th:nth-child(5){width:10%}
+ #printSheet.stockPaper th:nth-child(6){width:8%}
+ #printSheet.stockPaper thead{display:table-header-group}
+ #printSheet.stockPaper p{font-size:9pt}
+}
+
 #printSheet { display: none; }
 @media print {
   body > *:not(#printSheet) { display: none !important; }
@@ -638,7 +667,117 @@ function vOverview(box) {
 }
 
 /* ---------- Stock sheets ---------- */
+// Read only. One row per actual entry. A transfer has two locations and one ID.
+function stockPapers(box,kind) {
+  if(!section.uid||!SB)return;
+  const links=el('div','paperLinks');
+  const show=el('button','btn xl','Print / Save PDF');
+  show.type='button';
+  links.append(show,el('span','sz','Counts, receipts, transfers and sales by trading date'));
+  box.append(links);
+  show.onclick=()=>{
+    const panel=el('dialog','paperPanel'), title=el('h2',null,'Stock records'), bar=el('div','paperLinks');
+    panel.setAttribute('aria-label','Stock records');
+    const today=new Date(Date.now()+7200000).toISOString().slice(0,10);
+    const make=(label,fn)=>{const b=el('button','btn xl',label); b.type='button';b.onclick=fn;return b};
+    const end=make('Close',()=>panel.close());
+    bar.append(title,end);
+    const controls=el('form','filters'), msg=el('div','cnote'), preview=el('div','paperPreview');
+    msg.setAttribute('role','status');
+    const dates=['From','To'].map(label=>{const a=el('input');a.type='date';a.id='paper'+label;a.value=today;a.required=true;return a;});
+    const opts=[['all','All records'],['count','Physical counts'],['in','Supplier receipts'],['move','Transfers'],['other','Other movements'],['sale','Sales and free items']];
+    const type=select('recordType',opts,kind,()=>{}), places=select('recordPlace',[['','All locations'],...Object.entries(LPLACE)],kind==='count'?(Object.keys(LPLACE).find(k=>LPLACE[k]===S.sheet)||''):'',()=>{});
+    const find=el('input');find.type='search';find.id='paperFind';find.placeholder='Optional';
+    const load=el('button','btn xl','View records');load.type='submit';
+    const print=make('Print / Save PDF',()=>{
+      if(!preview.firstChild||print.disabled)return;
+      document.getElementById('printSheet')?.remove();
+      const page=preview.firstChild.cloneNode(true);
+      page.id='printSheet';document.body.append(page);
+      const clear=()=>page.remove();
+      window.addEventListener('afterprint',clear,{once:true});
+      window.print();
+    });
+    print.disabled=true;
+    controls.append(field('From',dates[0]),field('To',dates[1]),field('Record',type),field('Location',places),field('Reference or item',find),load,print);
+    msg.textContent='Choose the trading dates. Select All records for one combined register.';
+    panel.append(bar,controls,msg,preview);document.body.append(panel);
+    let request=0;
+    const reset=()=>{request++;preview.replaceChildren();print.disabled=true;load.disabled=false;msg.textContent='Select View records to refresh.'};
+    controls.oninput=reset;controls.onchange=reset;
+    panel.onclose=()=>{request++;panel.remove();document.getElementById('printSheet')?.remove()};
+    panel.showModal();
+    controls.onsubmit=async event=>{
+      event.preventDefault();reset();
+      const ticket=request, [a,b]=dates.map(x=>x.value),loc=places.value,mode=type.value,term=find.value.trim().toLowerCase();
+      const days=(Date.parse(b)-Date.parse(a))/86400000;
+      if(!(days>=0&&days<=30)){msg.textContent='Choose a period of 1 to 31 days.';return}
+      const want=k=>mode==='all'||mode===k;
+      const between=(t,cols)=>lAll(()=>SB.from(t).select(cols).gte('day',a).lte('day',b).order('id'));
+      const clean=s=>String(s||'').replace(/chat\s*gpt/ig,'Stock office').trim();
+      const date=d=>d.split('-').reverse().join('/');
+      const clock=t=>t?new Date(t).toLocaleString('en-GB',{timeZone:'Africa/Johannesburg',day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'}):'';
+      const where=k=>LPLACE[k]||k||'';
+      load.disabled=true;msg.textContent='Reading posted records…';
+      try{
+        const [counts,moves,sales,products]=await Promise.all([
+          want('count')?between('counts','id,day,place_id,product_id,qty,counted_by,notes,created_at'):[],
+          ['in','move','other'].some(want)?between('movements','id,day,product_id,from_place,to_place,qty,who,type,reason,notes,created_at,void'):[],
+          want('sale')?between('sales_lines','id,day,place_id,product_id,till_item,qty,import_id,note,comp,deducted'):[],
+          lAll(()=>SB.from('products').select('id,name,unit,size,units_per_pack').order('id'))
+        ]);
+        if(ticket!==request)return;
+        const prod=new Map(products.map(p=>[p.id,p]));
+        const lines=[];
+        function add(r,type,route,ref,note){
+          const p=prod.get(r.product_id),u=p?.unit,per=Number(p?.units_per_pack)||({shot:30,glass:3,stick:20}[u]||null);
+          const amount=r.qty==null?'Pending':p?lQty({ku:u,kp:per},Number(r.qty)):String(r.qty);
+          const item=(p?.name||r.till_item||r.product_id||'Unknown')+(p?.size&&!p.name.includes(p.size)?' ('+p.size+')':'');
+          const row=[date(r.day),type,route,item,amount,ref,clean(note)];
+          if(!term||[...row,r.product_id,r.notes].join(' ').toLowerCase().includes(term))lines.push({day:r.day,time:r.created_at||'',row});
+        }
+        for(const r of counts)if(!loc||r.place_id===loc)add(r,'Count',where(r.place_id),'C'+r.id,[r.counted_by,clock(r.created_at)].filter(Boolean).join(' · '));
+        for(const r of moves){
+          if(r.void||loc&&r.from_place!==loc&&r.to_place!==loc)continue;
+          const k=r.type==='Transfer'?'move':['Delivery','Delivery in'].includes(r.type)&&!r.from_place?'in':'other';
+          if(!want(k))continue;
+          const route=[where(r.from_place)||'Supplier',where(r.to_place)].filter(Boolean).join(' to ');
+          add(r,r.type,k==='in'?route:r.from_place?route:'To '+where(r.to_place),'M'+r.id,[r.who,r.notes||r.reason].filter(Boolean).join(' · '));
+        }
+        for(const r of sales)if(!loc||r.place_id===loc){
+          add(r,!r.deducted?'Unapplied':r.comp?'Free item':'Sale',where(r.place_id)||'Unassigned','S'+r.id,
+            ['Import '+(r.import_id??'unknown'),r.note||r.till_item].filter(Boolean).join(' · '));
+        }
+        lines.sort((x,y)=>x.day.localeCompare(y.day)||x.time.localeCompare(y.time));
+        const page=el('div','stockPaper');
+        page.append(el('h1',null,'Boma Café  /  '+type.selectedOptions[0].textContent),el('p',null,places.selectedOptions[0].textContent+'   |   '+date(a)+(b===a?'':' to '+date(b))+'   |   '+lines.length+' entries'+(term?'   |   Filter: '+term:'')));
+        if(want('sale')){
+          const posted=new Set(sales.filter(s=>s.deducted).map(s=>s.day)),missing=[];
+          for(let i=0;i<=days;i++){const d=new Date(Date.parse(a)+86400000*i).toISOString().slice(0,10);if(!posted.has(d))missing.push(date(d))}
+          if(missing.length)page.append(el('p',null,'No till deductions recorded for the venue on '+missing.join(', ')+'. Check the shift before treating sales as zero.'));
+          page.append(el('p',null,'Sales use the trading date assigned to each import. Unapplied lines do not reduce stock. Check combined bar sales before attributing them to a bar.'));
+        }
+        if(lines.length){
+          const t=el('table');head(t,['Date','Record','Location','Product','Quantity','ID','Details'].map(x=>[x]));
+          const body=t.createTBody();
+          for(const {row} of lines){const tr=body.insertRow();for(const v of row)cell(tr,v)}
+          page.append(t,el('p',null,mode==='move'?'Issued by __________________   Received by __________________   Time __________':mode==='in'?'Delivered by __________________   Received by __________________   Time __________':'Prepared by __________________   Checked by __________________   Time __________'));
+        }
+        preview.replaceChildren(page);print.disabled=!lines.length;
+        msg.textContent=lines.length?'Review the entries, then choose your printer or Save as PDF.':'No matching entries. Check the date, filters and posting status.';
+      }catch(e){if(request===ticket)msg.textContent='Could not load every record. Check your connection and sign in again before printing.'}
+      finally{if(request===ticket)load.disabled=false}
+    };
+  };
+}
+
 function vSheets(box) {
+  stockPapers(box,'count');
+  if(LV.current){
+    const info=LV.lastSale?'Latest trading date with till deductions: '+dayName(LV.lastSale,true)+'.':'Till deduction date unavailable.';
+    box.append(el('div','cnote',info+' Sold shows posted stock deductions for the ledger period. Later sales are pending. Stores issue stock under Other out. Check the bar sheets for sales.'));
+  }
+
   const all = S.sheet === "ALL";
   const p = all ? null : (D.places.find(x => x.k === S.sheet) || D.places[0]);
   const top = el("div", "shbar"); box.append(top);
@@ -682,7 +821,10 @@ function placeSheet(p) {
   if(LV.current){ln.textContent="Live ledger balance from the database. In and Other out include count corrections; last physical count is dated separately.";}else ln.append(el("b", null, "Opening"), document.createTextNode(" and "), el("b", null, "Stock take " + cday), document.createTextNode(" are from the " + cday + " stock take. "), el("b", null, "Closing"), document.createTextNode(" is the saved balance"));
   if (!LV.current && lastC) { const nx = new Date(lastC + "T12:00:00"); nx.setDate(nx.getDate() + 1); ln.append(document.createTextNode(" and already includes the " + nx.toLocaleDateString("en-GB", {day: "numeric", month: "short"}) + " count")); }
   ln.append(document.createTextNode(".")); sec.append(ln);
-  const cols = [["Item"], ["Unit", "hide-sm"], ["Opening", "num"], [LV.current?"In (all)":"Received", "num"], ["Sold", "num hide-sm"], ["Other out", "num"], [LV.current?"Live balance":"Closing", "num cl"],
+  const storeSheet=LV.current&&['Storeroom','Back Stock'].includes(p.k);
+  const noSales=LV.current&&!rowsFor(p).some(r=>Number(r.v.n?.[2]));
+  if(noSales)sec.append(el('div','cnote',storeSheet?'Store dispatches appear in Other out. No till sales are assigned here.':'No posted sales for this location in the current period. Check the till reports.'));
+  const cols = [["Item"], ["Unit", "hide-sm"], ["Opening", "num"], [LV.current?"In (all)":"Received", "num"], [LV.current?"Sold (posted)":"Sold", "num"], ["Other out", "num"], [LV.current?"Live balance":"Closing", "num cl"],
     ["Cost", "num hide-sm"], ["Selling", "num hide-sm"], ["Value", "num"], ["Status", "hide-sm"], [LV.current?"Latest dated count":"Stock take " + cday, "num hide-sm"]];
   const t = el("table", "st"); head(t, cols);
   const tb = t.createTBody(); let cat = null, sub = 0, n = 0;
@@ -694,7 +836,7 @@ function placeSheet(p) {
     const a = tr.insertCell(); a.className = "it"; a.title = r.name + (r.it.s ? " " + r.it.s : "");
     const ax = el("div", "itx"); a.append(ax); ax.append(el("span", "nm", r.v.liveName || r.name)); if(r.v.liveId) ax.append(el("span","sz",r.v.liveId)); if (r.it.s) ax.append(el("span", "sz", r.it.s));
     cell(tr, r.it.u, "hide-sm"); cell(tr, r.v.o || "0", "num"); cell(tr, r.v.i || "0", "num");
-    cell(tr, r.v.so || "0", "num hide-sm"); cell(tr, r.v.ot || "0", "num"); cell(tr, LV.current?r.v.q:(["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q), "num cl " + r.v.st);
+    cell(tr, noSales?(storeSheet?"N/A":"Pending"):(r.v.so || "0"), "num"); cell(tr, r.v.ot || "0", "num"); cell(tr, LV.current?r.v.q:(["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q), "num cl " + r.v.st);
     cell(tr, r.it.co ? R(r.it.co) : "—", "num hide-sm" + (r.it.co ? "" : " dash")); cell(tr, r.it.se ? R(r.it.se) : "—", "num hide-sm" + (r.it.se ? "" : " dash"));
     cell(tr, r.v.v ? R(r.v.v) : "", "num"); cell(tr, r.v.st === "ok" || r.v.st === "none" ? "" : shortPill(r.v.st), "hide-sm"); cell(tr, LV.current?(r.v.liveCount||"Not counted"):(r.v.c||""), "num hide-sm");
     tr.onclick = () => showItem(r.name); tr.onkeydown = (e) => { if (e.key === "Enter") showItem(r.name); };
@@ -747,6 +889,7 @@ function vDay(box) {
 
 /* ---------- Movements ---------- */
 function vMoves(box) {
+  stockPapers(box,'all');
   const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Movements"));
   let shown = D.moves;
   bar.append(xlButton("Download Excel", () => ["Boma Movements " + fileDay() + ".xlsx", [xlMoves(shown, "Movements" + (S.mPlace ? " · " + S.mPlace : "") + (S.mType ? " · " + S.mType : "") + (S.mFrom || S.mTo ? " · " + (S.mFrom || "start") + " to " + (S.mTo || "today") : ""))].concat(D.tillSales && !S.mType ? [xlSales()] : [])]));
@@ -852,6 +995,7 @@ function openPhoto(p) {
 
 /* ---------- Slips ---------- */
 function vSlips(box) {
+  stockPapers(box,'in');
   const bar = el("div", "bar"); box.append(bar); bar.append(el("h2", null, "Slips"));
   bar.append(xlButton("Download Excel", () => ["Boma Slips " + fileDay() + ".xlsx", [xlSlips()]]));
   const facts = el("div", "facts"); box.append(facts);
@@ -1925,13 +2069,14 @@ const stCell = (st) => ({v: stName(st), s: st === "out" || st === "check" ? "out
 function xlPlace(p, all) {
   let rows = rowsFor(p); if (!all) rows = rows.filter(r => !["none", "blank"].includes(r.v.st));
   const out = []; let tot = 0;
+  const noSales=LV.current&&!rowsFor(p).some(r=>Number(r.v.n?.[2]));
   for (const r of rows) {
     const n = r.v.n || []; tot += r.v.v || 0;
-    out.push([r.cat, r.v.liveName || r.name, r.it.s, r.it.u, n[0], n[1], n[2], n[3], n[4], ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q,
+    out.push([r.cat, r.v.liveName || r.name, r.it.s, r.it.u, n[0], n[1], noSales?null:n[2], n[3], n[4], ["none", "blank", "nf"].includes(r.v.st) ? "0" : r.v.q,
       r.it.co || null, r.it.se || null, r.v.v || null, stCell(r.v.st), (r.v.st === "low" || r.v.st === "ok") && r.v.d != null ? r.v.d : null]);
   }
   out.push([]); out.push([{v: "PLACE TOTAL (stock value at cost)", s: "b"}, "", "", "", "", "", "", "", "", "", "", "", {v: Math.round(tot * 100) / 100, s: "br"}]);
-  return {name: p.k, title: "Stock sheet · " + p.name, sub: LV.current?"The Boma Cafe Sandton · Live period from "+LV.start+" · Checked "+LV.asof+" SAST":"The Boma Cafe Sandton · Historical snapshot from " + D.since + " · Updated " + D.updated, noFilter: false,
+  return {name: p.k, title: "Stock sheet · " + p.name, sub: LV.current?"Ledger from "+LV.start+" · Last posted sales date "+(LV.lastSale||"unknown")+(noSales?" · No assigned sales":"")+" · Checked "+LV.asof+" SAST":"The Boma Cafe Sandton · Historical snapshot from " + D.since + " · Updated " + D.updated, noFilter: false,
     cols: [{h: "Category", w: 14}, {h: "Item", w: 34}, {h: "Size", w: 9}, {h: "Unit", w: 8}, {h: "Opening", t: "n"}, {h: "Received", t: "n"}, {h: "Sold (till)", t: "n"}, {h: "Other out", t: "n"}, {h: "Closing", t: "n"},
       {h: "Closing (bottles / packs)", w: 22}, {h: "Cost per unit", t: "r", w: 13}, {h: "Selling per unit", t: "r", w: 14}, {h: "Value at cost", t: "r", w: 14}, {h: "Status", w: 14}, {h: "Days left", t: "n"}],
     rows: out};
@@ -2135,7 +2280,7 @@ function render() {
     f.append(el("div", null, "Running low in the storeroom and Back Stock: less than 1 full bottle, 1 packet of cigarettes or 6 units. At the bars: less than 10 tots, 2 glasses of wine, 1 packet of cigarettes or 4 units. Kitchen and Braai Box: less than 1 kg or litre, or 2 packs or units. Kegs: the last keg. Anywhere: less than 3 days left at the pace it went out over the last week."));
     f.append(el("div", null, "Check: the records show less than zero. Count it and correct the records."));
   }
-  if (!D.tillSales && (S.view === "overview" || S.view === "sheets")) f.append(el("div", null, "Bar balances do not include till sales yet."));
+  if (!LV.current && !D.tillSales && (S.view === "overview" || S.view === "sheets")) f.append(el("div", null, "Bar balances do not include till sales yet."));
 }
 function route() {
   const h = (location.hash || "").replace("#", "");

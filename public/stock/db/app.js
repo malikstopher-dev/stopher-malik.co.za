@@ -212,7 +212,7 @@ async function pageMoves() {
 async function pageTill() {
   show(`
     ${S.admin ? `<div class="card"><div class="hd"><h2>Upload an Idealpos Item Sales report</h2><span class="meta">the same Excel file you export from the till</span></div><div class="bd">
-      <p>Idealpos: Reports › Item Sales › export to Excel. Keep the <b>From</b> time the same as the last report (e.g. Monday 06:00) and the website takes off what was already booked.</p>
+      <p>Idealpos: Reports › Item Sales › export to Excel. For late sales, upload one closed shift at a time, oldest first. Check the trading date, actual cutoff and any combined Main and Bus lines. After posting, use Stock sheets to print by date.</p>
       <input type="file" id="file" accept=".xlsx"> <span class="msg" id="fmsg"></span>
       <div id="preview"></div></div></div>` : ""}
     <h3>Till reports booked</h3><div id="hist"><p class="msg">Loading…</p></div>`);
@@ -288,9 +288,17 @@ async function xlsxSheets(buf) {
   return out;
 }
 function parseItemSales(sheets) {
-  let from = null, lines = null;
+  let from = null, until = null, lines = null, eod = false;
   for (const rows of Object.values(sheets)) {
-    for (const r of rows) for (const c of r || []) { const m = typeof c === "string" && c.match(/FILTERS:\s*From\s*(\d{4})\/(\d\d)\/(\d\d)\s+(\d\d:\d\d)/); if (m) from = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:00+02:00`; }
+    for (const r of rows) for (const c of r || []) {
+      if(typeof c!=="string"||!/^\s*FILTERS:/i.test(c))continue;
+      const closed=/FILTERS:\s*EOD\s*#\d+\s*\(/i.test(c);
+      if(!closed&&!/FILTERS:\s*From\s*\d{4}\//i.test(c)) continue;
+      const times=[...c.matchAll(/(\d{4})\/(\d\d)\/(\d\d)\s+(\d\d:\d\d)(:\d\d)?/g)]
+        .map(m=>m[1]+'-'+m[2]+'-'+m[3]+'T'+m[4]+(m[5]||':00')+'+02:00');
+      if(closed&&times.length!==2)throw Error('Use a closed EOD report with both start and end times.');
+      if(times.length){from=times[0];until=times[1]||null;eod=closed;}
+    }
     if (!rows.some((r) => r && r[0] === "Items (incl modifiers):")) continue;
     lines = []; let grp = null, sec = null;
     for (const r of rows) {
@@ -307,7 +315,16 @@ function parseItemSales(sheets) {
     }
   }
   if (!lines) throw new Error("This file has no 'Items (incl modifiers)' list. Export the Item Sales report from Idealpos.");
-  return {from, lines};
+  if (!lines.length) throw Error('No item lines found. Check the trading date.');
+  if (until&&!(Date.parse(until)>Date.parse(from)))throw Error('Report end must be after its start. Export one closed shift.');
+  return {from, until, eod, lines};
+}
+function saleOverlap(from,run,posted,prev) {
+  const start=Date.parse(prev?prev.run_at:from),end=Date.parse(run);
+  if(!(end>start))return "Already covered by a posted report. Check import history first.";
+  if(posted.some(p=>Date.parse(p.report_from)<end&&Date.parse(p.run_at)>start))
+    return "This period overlaps another posted report. Check import history before booking any sales twice.";
+  return "";
 }
 async function readTill(file) {
   $("#preview").innerHTML = ""; say("#fmsg", "Reading the file…");
@@ -345,7 +362,10 @@ async function readTill(file) {
     const total = lines.reduce((a, l) => a + (comp(l) ? 0 : l.amount), 0), compT = lines.reduce((a, l) => a + (comp(l) ? l.amount : 0), 0);
     const ok = lines.filter((l) => desc(l).ok), notOk = lines.filter((l) => !desc(l).ok);
     say("#fmsg", "");
-    const runDefault = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 16);
+    const finished=rep.until&&Date.parse(rep.until)<=Date.now();
+    const runDefault=finished?rep.until.slice(0,16):'';
+    const tradingDefault=finished&&!prev&&Date.parse(rep.until)-Date.parse(rep.from)<=86400000?rep.from.slice(0,10):'';
+
     let warn = "";
     if (prev) warn = `<p class="note">An earlier report with the same start (${esc(niceTime(prev.report_from))}) was booked up to ${esc(niceTime(prev.run_at))}. Only the sales after that are booked now.</p>`;
     else if (last && new Date(rep.from) < new Date(last.run_at)) warn = `<p class="note bad">Careful: this report starts ${esc(niceTime(rep.from))}, but sales up to ${esc(niceTime(last.run_at))} are already booked. Export it again starting at ${esc(niceTime(last.report_from))} (same start as before) or ${esc(niceTime(last.run_at))}.</p>`;
@@ -354,8 +374,8 @@ async function readTill(file) {
       <div class="sum"><div><span class="lbl">Report starts</span>${esc(niceTime(rep.from))}</div><div><span class="lbl">Money to book</span>${money(total)}</div><div><span class="lbl">Police comps (SECURITY BLUE)</span>${money(compT)}</div><div><span class="lbl">Lines</span>${ok.length} taken off stock · ${notOk.length} not</div></div>
       ${warn}
       <form class="form" id="post">
-        <label><span class="lbl">When was the report run?</span><input type="datetime-local" name="run" value="${runDefault}" required></label>
-        <label><span class="lbl">Book the sales on day</span><input type="date" name="day" value="${addDays(todaySA(), -1)}" required></label>
+        <label><span class="lbl">Actual sales cutoff (SA time)</span><input type="datetime-local" name="run" value="${runDefault}" required></label>
+        <label><span class="lbl">Trading date (check against close)</span><input type="date" name="day" value="${tradingDefault}" required></label>
         <div class="full"><button class="btn dark" ${prev && false ? "disabled" : ""}>Book these sales</button> <span class="msg" id="pmsg"></span></div>
       </form>
       <h3>Not taken off stock (${notOk.length})</h3>
@@ -365,6 +385,12 @@ async function readTill(file) {
     $("#post").onsubmit = async (e) => {
       e.preventDefault(); const f = e.target; f.querySelector("button").disabled = true; say("#pmsg", "Booking…");
       const run = new Date(f.run.value + ":00+02:00").toISOString();
+      const stop=message=>{f.querySelector("button").disabled=false;say("#pmsg",message,true);};
+      if(Date.parse(run)<=Date.parse(rep.from)||Date.parse(run)>Date.now())return stop("Use the actual closing time after the report start, up to now.");
+      if(rep.until&&Date.parse(run)>Date.parse(rep.until))return stop("The cutoff is later than this file covers.");
+      if(rep.eod&&run.slice(0,16)!==new Date(rep.until).toISOString().slice(0,16))return stop("Use the closed EOD cutoff shown on this file.");
+      const conflict=saleOverlap(rep.from,run,posted,prev);
+      if(conflict)return stop(conflict);
       const ins = await db.from("till_imports").insert({file_name: file.name, file_hash: hash, report_from: rep.from, run_at: run, business_day: f.day.value, minus_import: prev ? prev.id : null, source: "site"}).select().single();
       if (ins.error) { f.querySelector("button").disabled = false; return say("#pmsg", ins.error.message, true); }
       const id = ins.data.id;
